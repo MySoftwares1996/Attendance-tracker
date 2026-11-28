@@ -239,7 +239,24 @@ private fun SalaryEditor(r: SalaryRules, save: (SalaryRules) -> Unit) {
                     Box(Modifier.weight(1f)) { NumberField(if (r.employerPfInSalary) "Basic (% of CTC)" else "Basic (% of gross)", r.basicPercent, "%") { save(r.copy(basicPercent = it.coerceIn(1.0, 100.0))) } }
                     Box(Modifier.weight(1f)) { NumberField("PF rate", r.pfPercent, "%") { save(r.copy(pfPercent = it.coerceIn(0.0, 30.0))) } }
                 }
-                SoftSwitchRow("Limit PF to ₹ 15,000 basic", "Statutory ceiling → max ₹ 1,800 / month", r.pfCapOn) { save(r.copy(pfCapOn = it)) }
+                // PF wage ceiling: none, ₹15,000 (statutory) or ₹25,000 — pick what your payslip uses.
+                Text("PF calculated on basic up to", style = MaterialTheme.typography.titleSmall, color = c.textSecondary,
+                    modifier = Modifier.padding(top = 8.dp))
+                Spacer(Modifier.height(6.dp))
+                val capSel = if (!r.pfCapOn) 0.0 else r.pfCapBasic
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0.0 to "No limit", 15_000.0 to "₹ 15,000", 25_000.0 to "₹ 25,000").forEach { (v, label) ->
+                        val sel = capSel == v
+                        Box(Modifier.weight(1f).height(46.dp).clip(Soft.tileShape).background(if (sel) c.accent else c.cardMuted)
+                            .pressScale { save(if (v == 0.0) r.copy(pfCapOn = false) else r.copy(pfCapOn = true, pfCapBasic = v)) },
+                            contentAlignment = Alignment.Center) {
+                            Text(label, color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+                Text(if (r.pfCapOn) "Max PF %s / month (%.0f%% of ₹ %,.0f)".format(rs(r.pfCapBasic * r.pfPercent / 100), r.pfPercent, r.pfCapBasic)
+                    else "PF on your full basic, no ceiling",
+                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
                 SoftSwitchRow("Employer PF is part of my salary", "Employer share also comes off your pay (CTC)", r.employerPfInSalary) { save(r.copy(employerPfInSalary = it)) }
                 if (r.employerPfInSalary) NumberField("Employer PF rate", r.employerPfPercent, "%") { save(r.copy(employerPfPercent = it.coerceIn(0.0, 30.0))) }
             }
