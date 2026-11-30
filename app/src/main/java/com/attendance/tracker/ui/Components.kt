@@ -83,9 +83,14 @@ fun Modifier.pressScale(onClick: () -> Unit): Modifier {
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "press")
     val haptics = LocalHapticFeedback.current
+    val lastTap = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     return this
         .scale(scale)
         .clickable(interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+            // Ignore an accidental double tap (e.g. Lunch started and ended in the same second).
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastTap.longValue < 700) return@clickable
+            lastTap.longValue = now
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         }

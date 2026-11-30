@@ -224,6 +224,34 @@ class PresenceEngineTest {
         assertEquals("Main Gate", tr!!.gate?.name)
     }
 
+    @Test fun sustainedPositionConfirmsOutWhenNoReadingIsClear() {
+        // Lunch nearby: readings ±30 m, centre ~20 m outside, every 90 s. Never "clear", but steady.
+        val e = PresenceEngine(Presence.INSIDE)
+        var tr: PresenceEngine.Transition? = null
+        val t0 = 1_000_000L
+        for (i in 0 until 6) {
+            val t = t0 + i * 90_000L
+            val r = e.process(at(120.0, 30f, t), office, AccuracyConfig(maxAccuracyM = 35f, confirmSamples = 3), t) as PresenceEngine.Result.Accepted
+            tr = r.transition ?: tr
+        }
+        assertEquals(Presence.OUTSIDE, tr?.to)
+        assertTrue(tr!!.bySustained)
+        assertEquals(t0, tr!!.atMs)          // timed at the first reading outside
+    }
+
+    @Test fun sustainedPositionConfirmsInWithWeakIndoorReadings() {
+        val e = PresenceEngine(Presence.OUTSIDE)
+        var tr: PresenceEngine.Transition? = null
+        val t0 = 5_000_000L
+        for (i in 0 until 4) {
+            val t = t0 + i * 90_000L
+            val r = e.process(at(80.0, 30f, t), office, AccuracyConfig(maxAccuracyM = 35f, confirmSamples = 3), t) as PresenceEngine.Result.Accepted
+            tr = r.transition ?: tr
+        }
+        assertEquals(Presence.INSIDE, tr?.to)
+        assertEquals(t0, tr!!.atMs)
+    }
+
     @Test fun wifiCheckInWhenGpsCannotTell() {
         val e = PresenceEngine(Presence.UNKNOWN)
         assertEquals(Presence.INSIDE, e.wifiCheckIn(1000)?.to)

@@ -48,6 +48,8 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         val gateFromPath: Boolean = false,
         /** Readings were missing around the crossing; [atMs] was estimated from the path at walking pace. */
         val timedByPath: Boolean = false,
+        /** Confirmed because your position stayed on the other side for several minutes (weak GPS). */
+        val bySustained: Boolean = false,
     )
 
     var presence: Presence = initial
@@ -81,7 +83,13 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         return t
     }
 
+    // Sustained-position rule: the centre of each reading keeps falling on the other side.
+    private var sustainDir: Presence? = null
+    private var sustainSinceMs = 0L
+    private var sustainCount = 0
+
     fun reset(p: Presence) {
+        sustainDir = null; sustainSinceMs = 0L; sustainCount = 0
         presence = p
         candidate = null
         candidateCount = 0
@@ -218,6 +226,23 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
                 }
             }
         }
+        // Weak GPS near the building may never give one clear reading. If the centre of every reading
+        // stays on the other side for several minutes, that's a real change: confirm it, timed at the
+        // first such reading. (A single weak reading, or a few within a minute, never does this.)
+        val centreDir = when { edge > 0 -> Presence.OUTSIDE; edge < 0 -> Presence.INSIDE; else -> null }
+        if (transition != null || centreDir == null || centreDir == presence) {
+            sustainDir = null; sustainCount = 0
+        } else {
+            if (sustainDir != centreDir) { sustainDir = centreDir; sustainSinceMs = s.timeMs; sustainCount = 0 }
+            sustainCount++
+            val (needCount, needMs) = if (centreDir == Presence.OUTSIDE) SUSTAIN_OUT_READINGS to SUSTAIN_OUT_MS else SUSTAIN_IN_READINGS to SUSTAIN_IN_MS
+            if (sustainCount >= needCount && s.timeMs - sustainSinceMs >= needMs && !(centreDir == Presence.OUTSIDE && presence != Presence.INSIDE)) {
+                transition = Transition(presence, centreDir, sustainSinceMs, null, 0, false, bySustained = true)
+                presence = centreDir
+                candidate = null; candidateCount = 0; lastGate = null
+                sustainDir = null; sustainCount = 0
+            }
+        }
         return Result.Accepted(zone, d, edge, gate, transition)
     }
 
@@ -241,6 +266,12 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         const val PATH_GATE_M = 60.0
         /** Walking pace used to estimate a crossing time from the path (m/s). */
         const val WALK_MPS = 1.4
+        /** Sustained OUT: centre outside on this many readings spanning at least this long. */
+        const val SUSTAIN_OUT_READINGS = 4
+        const val SUSTAIN_OUT_MS = 6 * 60_000L
+        /** Sustained IN: centre inside on this many readings spanning at least this long. */
+        const val SUSTAIN_IN_READINGS = 3
+        const val SUSTAIN_IN_MS = 4 * 60_000L
         /** Only estimate from the path when the reading was this close to the gate / boundary… */
         const val PATH_TIME_MAX_M = 300.0
         /** …and readings were missing for at least this long around the crossing. */

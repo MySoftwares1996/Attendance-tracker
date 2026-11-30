@@ -207,6 +207,14 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
     var permOpen by remember { mutableStateOf(false) }
     var planOpen by remember { mutableStateOf(false) }
     var leaveOpen by remember { mutableStateOf(false) }
+    var confirmEndLunch by remember { mutableStateOf(false) }
+    if (confirmEndLunch) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmEndLunch = false },
+        title = { Text("End lunch already?") },
+        text = { Text("Lunch started less than 2 minutes ago.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { AttendanceController.endLunch(); confirmEndLunch = false }) { Text("End lunch") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmEndLunch = false }) { Text("Keep lunch on") } },
+    )
     if (leaveOpen) ApplyLeaveDialog { leaveOpen = false }
     // App-icon shortcuts and voice actions land here.
     LaunchedEffect(UiChrome.shortcut) {
@@ -371,7 +379,9 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
         // ── quick actions: a grid of tiles, 4 per row, all visible at once ──
         val permToday = AttendanceController.permissionMin(LocalDate.now())
         val actions = listOf(
-            if (st.lunch.active) ActionTile("\u2705", "Back from\nlunch", c.success, true) { AttendanceController.endLunch() }
+            if (st.lunch.active) ActionTile("\u2705", "Back from\nlunch", c.success, true) {
+                if (System.currentTimeMillis() - st.lunch.startedAtMs < 2 * 60_000) confirmEndLunch = true else AttendanceController.endLunch()
+            }
             else ActionTile("\uD83C\uDF74", "Lunch", c.warning) {
                 AttendanceController.startLunch()?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
             },
@@ -401,7 +411,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
             "On lunch since ${clock12(st.lunch.startedAtMs)}",
             lunchLine(plan, settings.schedule.maxLunchMinutes),
             hms((now - st.lunch.startedAtMs) / 1000), c.warning, c.warningSoft, "I'm back",
-        ) { AttendanceController.endLunch() }
+        ) { if (System.currentTimeMillis() - st.lunch.startedAtMs < 2 * 60_000) confirmEndLunch = true else AttendanceController.endLunch() }
         st.duty?.let { (since, reason) ->
             ActiveCard(
                 "On duty · $reason", "Since ${clock12(since)} · counts as worked time",

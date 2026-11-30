@@ -198,7 +198,8 @@ object AttendanceController {
                         t.gateFromPath -> " via ${it.name} (from your path)"
                         else -> " via ${it.name}"
                     } } ?: ""
-                    val gapTxt = if (t.timedByPath && t.gate == null) " \u00b7 time estimated from your path"
+                    val gapTxt = if (t.bySustained) " \u00b7 confirmed by your position over several minutes"
+                    else if (t.timedByPath && t.gate == null) " \u00b7 time estimated from your path"
                     else if (t.timedByPath) ""
                     else if (t.gapBeforeSec >= GAP_NOTE_SEC)
                         " · detected after ${t.gapBeforeSec / 60} min without location, time approximate" else ""
@@ -475,6 +476,16 @@ object AttendanceController {
     /** Adds a punch the phone missed (battery dead, phone off). Clearly marked as manual. */
     fun addManualPunch(isIn: Boolean, timeMs: Long, reason: String) {
         db.insertEvent(timeMs, if (isIn) EventType.CHECK_IN else EventType.CHECK_OUT, "$MANUAL_PREFIX${reason.trim()}")
+        // If it's today's latest punch, detection follows it, so coming back in is recorded automatically.
+        val day = LocalDateTime.ofInstant(Instant.ofEpochMilli(timeMs), zone()).toLocalDate()
+        val later = db.events(timeMs + 1, day.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli())
+            .any { it.type == EventType.CHECK_IN || it.type == EventType.CHECK_OUT }
+        if (day == LocalDate.now() && !later) {
+            val p = if (isIn) Presence.INSIDE else Presence.OUTSIDE
+            engine.reset(p); settings.presence = p
+            _state.value = _state.value.copy(presence = p)
+            runCatching { com.attendance.tracker.service.TrackingService.start(app, burst = true) }
+        }
         refresh()
     }
 
@@ -1180,6 +1191,8 @@ object AttendanceController {
             Presence.UNKNOWN -> "location unknown"
         }
         db.insertEvent(nowMs, EventType.LUNCH_START, "Lunch declared ($where)")
+        // Going out for lunch: watch GPS closely so the walk out is caught at once.
+        if (engine.presence == Presence.INSIDE) runCatching { com.attendance.tracker.service.TrackingService.start(app, burst = true) }
         refresh(nowMs)
         return null
     }
