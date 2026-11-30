@@ -335,11 +335,15 @@ private fun DayCard(day: LocalDate, sum: com.attendance.tracker.DaySummary, even
     if (permOpen) PermissionDialog(day) { permOpen = false }
     if (markOpen) DayMarkDialog(day) { markOpen = false }
     if (addOpen) ManualPunchDialog(day) { addOpen = false }
-    val t = sum.secondsByStatus
-    val office = t[WorkStatus.IN_OFFICE.name] ?: 0
-    val away = t[WorkStatus.OUTSIDE_OFFICE.name] ?: 0
-    val lunch = (t[WorkStatus.ON_LUNCH.name] ?: 0) + (t[WorkStatus.LUNCH_EXCEEDED.name] ?: 0)
-    val overtime = t[WorkStatus.OVERTIME.name] ?: 0
+    // Everything from the punches themselves (same calculation as Today, Salary and reports).
+    val hasPunch = events.any { it.type == EventType.CHECK_IN }
+    val close = if (day == LocalDate.now()) System.currentTimeMillis() else events.maxOfOrNull { it.timeMs } ?: 0L
+    val (officeSec, dutySec, breakSec) = if (hasPunch) AttendanceController.presenceSec(events, close) else Triple(0L, 0L, 0L)
+    val office = officeSec + dutySec
+    val lunch = breakSec   // declared lunch + outings you came back from
+    val away = 0L
+    val net = if (hasPunch) AttendanceController.netWorkedSec(events, close, day) else 0L
+    val overtime = (net - AttendanceController.netTargetSec(day)).coerceAtLeast(0).takeIf { hasPunch } ?: 0L
     SoftCard(onClick = { expanded = !expanded }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -350,24 +354,24 @@ private fun DayCard(day: LocalDate, sum: com.attendance.tracker.DaySummary, even
             else Pill("${fmtTime(sum.firstInMs)} → ${fmtTime(sum.lastOutMs)}", c.accent, c.accentSoft)
         }
         Spacer(Modifier.height(14.dp))
-        // Proportional day bar: office / lunch / away
-        val total = (office + away + lunch + overtime).coerceAtLeast(1)
+        // Day bar: time in office vs break (lunch + outings)
+        val total = (office + lunch).coerceAtLeast(1)
         Row(Modifier.fillMaxWidth().height(10.dp).clip(Soft.pillShape).background(c.cardMuted)) {
             if (office > 0) Box(Modifier.weight(office.toFloat() / total).fillMaxHeight().background(c.success))
             if (lunch > 0) Box(Modifier.weight(lunch.toFloat() / total).fillMaxHeight().background(c.warning))
-            if (away > 0) Box(Modifier.weight(away.toFloat() / total).fillMaxHeight().background(c.danger))
-            if (overtime > 0) Box(Modifier.weight(overtime.toFloat() / total).fillMaxHeight().background(Color(0xFF6A4FE8)))
-            if (office + lunch + away + overtime == 0L) Spacer(Modifier.weight(1f))
+            if (office + lunch == 0L) Spacer(Modifier.weight(1f))
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Legend(c.success, "Office ${fmtDuration(office)}")
-            Legend(c.warning, "Lunch ${fmtDuration(lunch)}")
-            Legend(c.danger, "Away ${fmtDuration(away)}")
+            Legend(c.success, "In office ${fmtDuration(office)}")
+            Legend(c.warning, "Break ${fmtDuration(lunch)}")
         }
-        if (overtime > 0) {
+        if (hasPunch) {
             Spacer(Modifier.height(6.dp))
-            Legend(Color(0xFF6A4FE8), "Overtime ${fmtDuration(overtime)}")
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Legend(c.accent, "Net ${fmtDuration(net)} / ${fmtDuration(AttendanceController.netTargetSec(day))}")
+                if (overtime > 0) Legend(Color(0xFF6A4FE8), "Overtime ${fmtDuration(overtime)}")
+            }
         }
         if (perm > 0) {
             Spacer(Modifier.height(6.dp))

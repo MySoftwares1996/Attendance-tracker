@@ -89,11 +89,8 @@ object MonthReports {
                 mark0 == DayMark.PRESENT -> required0
                 else -> 0L
             }
-            var lunch = 0L; var open: Long? = null
-            ev.forEach {
-                if (it.type == EventType.LUNCH_START) open = it.timeMs
-                if (it.type == EventType.LUNCH_END) { open?.let { s -> lunch += (it.timeMs - s) / 1000 }; open = null }
-            }
+            // Break = declared lunch + outings you came back from (same as the net calculation).
+            val lunch = if (punches.isEmpty()) 0L else AttendanceController.presenceSec(ev, close).third
             val mark = marks[date.toString()]
             val holiday = if (mark == null) com.attendance.tracker.data.Holidays.name(date) else null
             val required = (if (mark == DayMark.HALF_DAY) sched.netMinutes / 2 else sched.netMinutes) * 60L

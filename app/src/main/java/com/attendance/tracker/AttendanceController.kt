@@ -1256,10 +1256,11 @@ object AttendanceController {
             val p = plan(System.currentTimeMillis())
             p.expectedEnd?.let { "Expected out ${"%d:%02d %s".format(if (it.hour % 12 == 0) 12 else it.hour % 12, it.minute, if (it.hour < 12) "AM" else "PM")}" } ?: "Have a great day!"
         } else {
-            val worked = summary(t.toLocalDate()).secondsByStatus.let {
-                (it[WorkStatus.IN_OFFICE.name] ?: 0) + (it[WorkStatus.OVERTIME.name] ?: 0)
-            }
-            "In office ${worked / 3600}h ${(worked % 3600) / 60}m today"
+            // From the punches (same as Today): net worked so far.
+            val day = t.toLocalDate()
+            val ev = db.events(day.atStartOfDay(zone()).toInstant().toEpochMilli(), day.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli())
+            val worked = netWorkedSec(ev, atMs, day)
+            "Net worked ${worked / 3600}h ${(worked % 3600) / 60}m today"
         }
         // Do Not Disturb on (meeting): vibrate only. Otherwise the IN / OUT chime unless sound is off.
         val dnd = nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
