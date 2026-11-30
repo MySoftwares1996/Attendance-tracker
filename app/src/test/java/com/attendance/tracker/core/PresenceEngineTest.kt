@@ -252,6 +252,32 @@ class PresenceEngineTest {
         assertEquals(t0, tr!!.atMs)
     }
 
+    @Test fun coarseReadingsFarAwayPunchOutAtLastGoodReading() {
+        // Last good reading inside at t=0, then GPS goes weak: ±318 m readings 3 km away (at home).
+        val e = PresenceEngine(Presence.INSIDE)
+        e.process(at(0.0, 10f, 0L), office, cfg, 0L)
+        val t = 40 * 60_000L
+        val r = e.process(at(3_000.0, 318f, t), office, cfg, t) as PresenceEngine.Result.Accepted
+        val tr = r.transition
+        assertEquals(Presence.OUTSIDE, tr?.to)
+        assertTrue(tr!!.byCoarse)
+        assertEquals(0L, tr.atMs)                       // timed at the last good reading inside
+    }
+
+    @Test fun coarseReadingsNearTheOfficeNeverPunch() {
+        val e = PresenceEngine(Presence.INSIDE)
+        var t = 0L
+        repeat(6) {
+            t += 60_000
+            val r = e.process(at(300.0, 318f, t), office, cfg, t)
+            assertNull((r as? PresenceEngine.Result.Accepted)?.transition)
+        }
+        assertEquals(Presence.INSIDE, e.presence)
+        // And a coarse reading never punches IN.
+        val o = PresenceEngine(Presence.OUTSIDE)
+        assertTrue(o.process(at(0.0, 318f, t), office, cfg, t) is PresenceEngine.Result.Rejected)
+    }
+
     @Test fun wifiCheckInWhenGpsCannotTell() {
         val e = PresenceEngine(Presence.UNKNOWN)
         assertEquals(Presence.INSIDE, e.wifiCheckIn(1000)?.to)

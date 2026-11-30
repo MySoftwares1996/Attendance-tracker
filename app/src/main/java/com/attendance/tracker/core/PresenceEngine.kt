@@ -50,6 +50,8 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         val timedByPath: Boolean = false,
         /** Confirmed because your position stayed on the other side for several minutes (weak GPS). */
         val bySustained: Boolean = false,
+        /** Confirmed from coarse (network) readings far from the office; timed at your last good reading inside. */
+        val byCoarse: Boolean = false,
     )
 
     var presence: Presence = initial
@@ -83,6 +85,33 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         return t
     }
 
+    // Coarse-but-far readings while you're marked inside.
+    private var coarseFarCount = 0
+    private var coarseFirstMs = 0L
+
+    /**
+     * OUT from coarse readings: two readings (a minute apart) whose whole accuracy circle is at least
+     * [COARSE_MARGIN_M] outside the office, or one that's more than [COARSE_FAR_M] away.
+     * Timed at your last good reading in the office (when good GPS stopped is when you left).
+     */
+    private fun coarseOut(s: LocationSample, office: OfficeConfig): Result? {
+        if (presence != Presence.INSIDE || s.accuracyM <= 0f || s.accuracyM > COARSE_MAX_ACC_M) return null
+        val edge = office.edgeDistanceM(s.lat, s.lng)
+        val clear = edge - s.accuracyM
+        if (clear < COARSE_MARGIN_M) { coarseFarCount = 0; return null }
+        if (coarseFarCount == 0) coarseFirstMs = s.timeMs
+        coarseFarCount++
+        val confirmed = clear >= COARSE_FAR_M || (coarseFarCount >= 2 && s.timeMs - coarseFirstMs >= 60_000L)
+        if (!confirmed) return Result.Accepted(Zone.OUTSIDE, GeoMath.distanceM(s.lat, s.lng, office.lat, office.lng), edge, null, null)
+        val last = lastAccepted
+        val at = last?.timeMs?.takeIf { it <= coarseFirstMs } ?: coarseFirstMs
+        val t = Transition(presence, Presence.OUTSIDE, at, null, ((coarseFirstMs - at) / 1000).coerceAtLeast(0), byCoarse = true)
+        presence = Presence.OUTSIDE
+        candidate = null; candidateCount = 0; lastGate = null
+        sustainDir = null; sustainCount = 0; coarseFarCount = 0
+        return Result.Accepted(Zone.OUTSIDE, GeoMath.distanceM(s.lat, s.lng, office.lat, office.lng), edge, null, t)
+    }
+
     // Sustained-position rule: the centre of each reading keeps falling on the other side.
     private var sustainDir: Presence? = null
     private var sustainSinceMs = 0L
@@ -108,6 +137,9 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         if (cfg.rejectMock && s.isMock) return Result.Rejected("Mock (fake) location detected")
         if (nowMs - s.timeMs > cfg.maxFixAgeSec * 1000L) return Result.Rejected("Stale location fix")
         if (s.accuracyM <= 0f || s.accuracyM > cfg.maxAccuracyM) {
+            // Coarse (network / cell) reading. Never enough for an IN — but if even its whole uncertainty
+            // circle is far from the office, you have clearly left (e.g. ±318 m but 3 km away at home).
+            coarseOut(s, office)?.let { return it }
             return Result.Rejected("Low GPS accuracy (±${s.accuracyM.toInt()} m)")
         }
 
@@ -125,6 +157,7 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
             }
         }
         consecutiveJumpRejects = 0
+        coarseFarCount = 0
         val prevSample = lastAccepted
         val prevAcceptedMs = lastAccepted?.timeMs ?: s.timeMs
         lastAccepted = s
@@ -266,6 +299,12 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         const val PATH_GATE_M = 60.0
         /** Walking pace used to estimate a crossing time from the path (m/s). */
         const val WALK_MPS = 1.4
+        /** Coarse readings up to this accuracy can prove you've left… */
+        const val COARSE_MAX_ACC_M = 2_000f
+        /** …when their whole circle is at least this far outside the office (two readings a minute apart)… */
+        const val COARSE_MARGIN_M = 300.0
+        /** …or at once when it's this far away. */
+        const val COARSE_FAR_M = 1_500.0
         /** Sustained OUT: centre outside on this many readings spanning at least this long. */
         const val SUSTAIN_OUT_READINGS = 4
         const val SUSTAIN_OUT_MS = 6 * 60_000L

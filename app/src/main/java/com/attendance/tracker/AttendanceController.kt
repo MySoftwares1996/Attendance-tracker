@@ -198,7 +198,8 @@ object AttendanceController {
                         t.gateFromPath -> " via ${it.name} (from your path)"
                         else -> " via ${it.name}"
                     } } ?: ""
-                    val gapTxt = if (t.bySustained) " \u00b7 confirmed by your position over several minutes"
+                    val gapTxt = if (t.byCoarse) " \u00b7 GPS was weak: time of your last good reading in the office"
+                    else if (t.bySustained) " \u00b7 confirmed by your position over several minutes"
                     else if (t.timedByPath && t.gate == null) " \u00b7 time estimated from your path"
                     else if (t.timedByPath) ""
                     else if (t.gapBeforeSec >= GAP_NOTE_SEC)
