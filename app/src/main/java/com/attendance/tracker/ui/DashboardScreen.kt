@@ -344,7 +344,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
                 title = "You left early \u00b7 ${fmtDuration(short)} short of ${fmtDuration(AttendanceController.netTargetSec(LocalDate.now()))}",
                 text = if (use > 0) "Use ${fmtDuration(use * 60L)} permission to complete today (${fmtDuration(left * 60L)} left this month), or mark it On duty if it was official work."
                     else "No permission left this month. Mark it On duty if it was official work.",
-                yes = if (use > 0) "Use ${fmtDuration(use * 60L)} permission" else "On duty",
+                yes = if (use > 0) "Use ${fmtDuration(use * 60L)}" else "On duty",
                 no = if (use > 0) "On duty" else "Personal",
                 tint = Color(0xFF0E8C8C),
                 onYes = {

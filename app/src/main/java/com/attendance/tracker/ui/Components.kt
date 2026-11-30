@@ -123,7 +123,8 @@ fun SoftButton(
                 Icon(icon, null, tint = contentColor, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
             }
-            Text(text, color = contentColor, style = MaterialTheme.typography.labelLarge)
+            Text(text, color = contentColor, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }

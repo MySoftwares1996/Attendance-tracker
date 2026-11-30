@@ -369,6 +369,9 @@ object AttendanceController {
 
     private const val GAP_NOTE_SEC = 10 * 60L
     /** A pause longer than this is logged (the deep-sleep guard wakes the app every ~5–9 min). */
+    /** A lunch shorter than this (e.g. Lunch tapped twice by mistake) isn't treated as lunch taken. */
+    private const val MIN_REAL_LUNCH_SEC = 10 * 60L
+
     private const val HEARTBEAT_GAP_MS = 15 * 60_000L
 
     /** First office entry on [date]. */
@@ -936,7 +939,7 @@ object AttendanceController {
         val ev = db.events(day.atStartOfDay(zone()).toInstant().toEpochMilli(), day.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli())
         val lunchTaken = presenceSec(ev, outMs).third
         // A midday OUT is probably lunch: only warn once lunch is done or it's past the lunch-deduct time.
-        val afterLunch = lunchTaken > 0 || now.hour * 60 + now.minute >= settings.lunchDeductAtMin
+        val afterLunch = lunchTaken >= MIN_REAL_LUNCH_SEC || now.hour * 60 + now.minute >= settings.lunchDeductAtMin
         if (!afterLunch) return false
         val target = netTargetSec(day)
         val net = netWorkedSec(ev, outMs, day)
@@ -988,7 +991,13 @@ object AttendanceController {
         val day = LocalDate.now()
         val now = LocalDateTime.ofInstant(Instant.ofEpochMilli(nowMs), zone())
         val (_, _, lunch) = presenceSec(st.today.timeline, nowMs)
-        if (lunch == 0L && now.hour * 60 + now.minute < settings.lunchDeductAtMin) return null
+        val minOfDay = now.hour * 60 + now.minute
+        // A lunch only counts once it's real (10+ min); a few seconds from tapping Lunch twice doesn't.
+        if (lunch < MIN_REAL_LUNCH_SEC && minOfDay < settings.lunchDeductAtMin) return null
+        // Out now for less than a lunch break (+30 min) before the lunch-deduct time: probably lunch, don't nag.
+        val lastOut = st.today.punches.lastOrNull()?.takeIf { it.type == EventType.CHECK_OUT }?.timeMs
+        if (lastOut != null && minOfDay < settings.lunchDeductAtMin &&
+            nowMs - lastOut < (settings.settings.value.schedule.maxLunchMinutes + 30) * 60_000L) return null
         val short = netTargetSec(day) - netWorkedSec(st.today.timeline, nowMs, day)
         if (short < 60) return null
         val need = (((short + 59) / 60 + 29) / 30 * 30).toInt()

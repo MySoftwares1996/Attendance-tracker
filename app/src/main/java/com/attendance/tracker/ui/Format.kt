@@ -14,7 +14,8 @@ fun fmtTime(ms: Long?): String =
 fun fmtDuration(seconds: Long): String {
     val h = seconds / 3600
     val m = (seconds % 3600) / 60
-    return if (h > 0) "${h}h ${m}m" else "${m}m"
+    // "1h" instead of "1h 0m"; "1h 30m"; "45m".
+    return when { h > 0 && m == 0L -> "${h}h"; h > 0 -> "${h}h ${m}m"; else -> "${m}m" }
 }
 
 /** Two-stop gradient for the status hero card. Soft, pastel-leaning tones. */
