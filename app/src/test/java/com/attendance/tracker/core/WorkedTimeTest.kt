@@ -81,4 +81,11 @@ class WorkedTimeTest {
         assertTrue(WorkedTime.deductLunchNow(0, onLunch = false, nowMinOfDay = 16 * 60, deductAtMin = 16 * 60))
         assertEquals(6 * 3600L, WorkedTime.liveNetSec(7 * 3600, 0, 0, a, t, deductNow = true))
     }
+
+    @Test fun aShortStepOutsideIsNotLunch() {
+        // 2 minutes out in the morning must not take the unused lunch hour off at once.
+        assertFalse(WorkedTime.deductLunchNow(120, onLunch = false, nowMinOfDay = 10 * 60, deductAtMin = 16 * 60))
+        assertFalse(WorkedTime.deductLunchNow(599, onLunch = false, nowMinOfDay = 10 * 60, deductAtMin = 16 * 60))
+        assertTrue(WorkedTime.deductLunchNow(600, onLunch = false, nowMinOfDay = 10 * 60, deductAtMin = 16 * 60))
+    }
 }

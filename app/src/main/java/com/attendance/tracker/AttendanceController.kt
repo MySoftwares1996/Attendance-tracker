@@ -85,6 +85,7 @@ object AttendanceController {
         settings = SettingsRepository(app)
         db = AttendanceDb(app)
         com.attendance.tracker.ui.ThemeMode.mode = settings.themeMode
+        runCatching { settings.pruneOnceFlags() }
         engine.reset(settings.presence)
         _state.value = LiveState(presence = engine.presence, lunch = settings.lunch)
         refresh()
@@ -371,7 +372,7 @@ object AttendanceController {
     private const val GAP_NOTE_SEC = 10 * 60L
     /** A pause longer than this is logged (the deep-sleep guard wakes the app every ~5–9 min). */
     /** A lunch shorter than this (e.g. Lunch tapped twice by mistake) isn't treated as lunch taken. */
-    private const val MIN_REAL_LUNCH_SEC = 10 * 60L
+    private const val MIN_REAL_LUNCH_SEC = com.attendance.tracker.core.WorkedTime.MIN_REAL_BREAK_SEC
 
     private const val HEARTBEAT_GAP_MS = 15 * 60_000L
 
@@ -603,6 +604,17 @@ object AttendanceController {
         dismissPendingLunch()
     }
 
+    /** "No, work": the time outside was work, so it counts as on duty instead of a break. */
+    @Synchronized
+    fun declinePendingLunch() {
+        val out = settings.pendingLunchOut; val inn = settings.pendingLunchIn
+        if (out > 0 && inn > out) {
+            db.insertEvent(out, EventType.DUTY_START, "On duty \u00b7 Work outside (not lunch)")
+            db.insertEvent(inn, EventType.DUTY_END, "Back from duty \u00b7 Work outside (not lunch) \u00b7 ${(inn - out) / 60_000} min counted as work")
+        }
+        dismissPendingLunch()
+    }
+
     @Synchronized
     fun dismissPendingLunch() {
         settings.pendingLunchOut = 0L; settings.pendingLunchIn = 0L
@@ -794,6 +806,19 @@ object AttendanceController {
             db.insertEvent(nowMs, EventType.LUNCH_END, "Lunch auto-ended (working day over)")
             lunch = LunchState(); settings.lunch = lunch
             dayPlan = plan(nowMs)
+        }
+        // Auto-close duty left open past the end of its working day (e.g. you went home from a client and
+        // never tapped "End duty"): it counts as work until your logout time, not until the overtime cut-off.
+        val dutyStart = settings.dutyStartMs
+        if (dutyStart > 0) {
+            val dp = plan(dutyStart)
+            val over = now >= dp.cutoff
+            if (over) {
+                val endAt = dp.expectedEnd?.atZone(zone())?.toInstant()?.toEpochMilli()?.takeIf { it > dutyStart && it <= nowMs }
+                    ?: nowMs
+                endDuty(endAt, auto = true)
+                dayPlan = plan(nowMs)
+            }
         }
         val status = StatusResolver.resolve(now, nowMs, dayPlan, s.schedule, engine.presence, lunch, onDuty = settings.dutyStartMs > 0)
         val old = lastStatus
@@ -1116,7 +1141,8 @@ object AttendanceController {
         val worked = netWorkedSec(ev, close, day)
         val segs = com.attendance.tracker.core.DayTimeline.segments(timelineEvents(ev), close)
         val totals = com.attendance.tracker.core.DayTimeline.totals(segs)
-        val lunchTaken = totals[com.attendance.tracker.core.DayTimeline.Kind.LUNCH] ?: 0L
+        // Same break time the net calculation uses: declared lunch plus outings you came back from.
+        val lunchTaken = presenceSec(ev, close).third
         val lunchDeducted = maxOf(lunchTaken, lunchAllowanceSec(day))
         fun hm(sec: Long) = "${sec / 3600}h ${"%02d".format((sec % 3600) / 60)}m"
         val gate = Regex("via (.+?)( \\(|$| \u00b7)")
@@ -1129,7 +1155,6 @@ object AttendanceController {
         lines += "Net worked ${hm(worked)} of ${hm(netTargetSec(day))}"
         lines += "Lunch deducted ${hm(lunchDeducted)}" + if (lunchTaken == 0L) " (not taken)" else ""
         totals[com.attendance.tracker.core.DayTimeline.Kind.DUTY]?.let { lines += "On duty ${hm(it)}" }
-        val p = plan(close)
         db.dayMark(day.toString())?.let { lines += it.label }
         return lines.joinToString("\n")
     }
@@ -1166,7 +1191,7 @@ object AttendanceController {
         val share = PendingIntent.getActivity(app, 81, shareIntent(text), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = NotificationCompat.Builder(app, AttendanceApp.CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Day complete \u00b7 " + text.lines().firstOrNull { it.startsWith("Worked") }.orEmpty())
+            .setContentTitle("Day complete \u00b7 " + text.lines().firstOrNull { it.startsWith("Net worked") }.orEmpty())
             .setContentText("Tap Share to send today's summary")
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .addAction(0, "Share", share)

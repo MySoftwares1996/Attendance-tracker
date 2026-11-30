@@ -50,10 +50,13 @@ object WorkedTime {
     /**
      * When the unused part of the lunch allowance comes off during the day:
      * as soon as a lunch break has ended (e.g. 30 min taken → the other 30 min now),
-     * or at [deductAtMin] (4 PM) if no lunch was taken at all.
+     * or at [deductAtMin] (4 PM) if no real lunch (10+ min) was taken.
      */
     fun deductLunchNow(lunchSec: Long, onLunch: Boolean, nowMinOfDay: Int, deductAtMin: Int): Boolean =
-        (lunchSec > 0 && !onLunch) || nowMinOfDay >= deductAtMin
+        (lunchSec >= MIN_REAL_BREAK_SEC && !onLunch) || nowMinOfDay >= deductAtMin
+
+    /** A break shorter than this (a 2-minute step outside, Lunch tapped twice) isn't treated as lunch taken. */
+    const val MIN_REAL_BREAK_SEC = 10 * 60L
 
     /** Average over days that have any worked time; null if there are none. */
     fun averageSec(dailySec: List<Long>): Long? {

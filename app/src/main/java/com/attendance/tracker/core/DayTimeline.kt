@@ -15,7 +15,7 @@ object DayTimeline {
      * inside/outside. Adjacent segments of the same kind are merged.
      */
     fun segments(events: List<Event>, untilMs: Long): List<Segment> {
-        val sorted = events.sortedWith(compareBy<Event>({ it.timeMs }, { it.ev.ordinal }))
+        val sorted = events.sortedWith(compareBy<Event>({ it.timeMs }, { rank(it.ev) }))
         val startIdx = sorted.indexOfFirst { it.ev == Ev.IN || it.ev == Ev.DUTY_START }
         if (startIdx < 0) return emptyList()
         var inside = false; var lunch = false; var duty = false
@@ -47,6 +47,9 @@ object DayTimeline {
 
     fun totals(segs: List<Segment>): Map<Kind, Long> =
         segs.groupBy { it.kind }.mapValues { (_, v) -> v.sumOf { it.seconds } }
+
+    /** Same-moment order: OUT before IN (same as [WorkedTime]), then the rest as declared. */
+    private fun rank(ev: Ev): Int = when (ev) { Ev.OUT -> -2; Ev.IN -> -1; else -> ev.ordinal }
 
     private inline fun apply(ev: Ev, setIn: (Boolean) -> Unit, setLunch: (Boolean) -> Unit, setDuty: (Boolean) -> Unit) {
         when (ev) {

@@ -92,7 +92,8 @@ fun HistoryScreen() {
                 val punches = ev.filter { it.type == EventType.CHECK_IN || it.type == EventType.CHECK_OUT }
                 val mark = AttendanceController.dayMark(d)
                 when (filter) {
-                    "Short" -> punches.isNotEmpty() && d != LocalDate.now() &&
+                    "Short" -> punches.isNotEmpty() && d != LocalDate.now() && d.dayOfWeek in sched.workDays &&
+                        com.attendance.tracker.data.Holidays.name(d) == null && mark?.fullDayOff != true &&
                         AttendanceController.netWorkedSec(ev, ev.maxOf { it.timeMs }, d) < AttendanceController.netTargetSec(d)
                     "Permission" -> AttendanceController.permissionMin(d) > 0
                     "Manual" -> ev.any { it.detail.startsWith(AttendanceController.MANUAL_PREFIX) || it.detail.contains("Edited from") }

@@ -9,7 +9,7 @@ class LunchActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             YES -> AttendanceController.confirmPendingLunch()
-            NO -> AttendanceController.dismissPendingLunch()
+            NO -> AttendanceController.declinePendingLunch()
         }
     }
 

@@ -295,4 +295,14 @@ class PresenceEngineTest {
         assertTrue(m.lat < 10.00002)
         assertNull(GeoMath.weightedMean(emptyList()))
     }
+
+    @Test fun coarseOutAfterALongSilenceIsNotBackdated() {
+        // Last good reading inside at t=0, then nothing for 9 hours, then coarse readings 3 km away.
+        val e = PresenceEngine(Presence.INSIDE)
+        e.process(at(0.0, 10f, 0L), office, cfg, 0L)
+        val t = 9 * 60 * 60_000L
+        val tr = (e.process(at(3_000.0, 318f, t), office, cfg, t) as PresenceEngine.Result.Accepted).transition
+        assertEquals(Presence.OUTSIDE, tr?.to)
+        assertEquals(t, tr!!.atMs)                      // not 9 hours earlier
+    }
 }

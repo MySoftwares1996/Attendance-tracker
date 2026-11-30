@@ -74,6 +74,10 @@ object MonthReports {
         val events = db.events(first.atStartOfDay(zone).toInstant().toEpochMilli(), last.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
             .groupBy { Instant.ofEpochMilli(it.timeMs).atZone(zone).toLocalDate() }
         val marks = db.dayMarks(first.toString(), last.toString())
+        // Half days that are paid leave (CL / SL / EL / comp-off) lose no pay; only unmarked or unpaid half days do.
+        val paidHalfLeave = db.marksWithNotes(first.toString(), last.toString())
+            .filter { (_, m, note) -> m == DayMark.HALF_DAY.name && com.attendance.tracker.core.LeaveNote.parse(note)?.let { it.code != "LOP" } == true }
+            .map { it.first }.toSet()
 
         val days = (1..month.lengthOfMonth()).map { d ->
             val date = month.atDay(d)
@@ -97,18 +101,20 @@ object MonthReports {
             val firstIn = punches.firstOrNull { it.type == EventType.CHECK_IN }?.timeMs
             val lastOut = punches.lastOrNull { it.type == EventType.CHECK_OUT }?.timeMs
             val late = false // no arrival deadline: the day starts whenever you arrive
-            val workDay = date.dayOfWeek in sched.workDays && holiday == null
+            val workDay = date.dayOfWeek in sched.workDays && holiday == null && mark?.fullDayOff != true
             val state = when {
                 date.isAfter(today) && mark?.fullDayOff == true -> DayState.LEAVE
                 date.isAfter(today) -> DayState.FUTURE
                 mark == DayMark.ABSENT -> DayState.ABSENT
                 mark == DayMark.PRESENT && punches.isEmpty() -> DayState.OK
                 mark?.fullDayOff == true || (holiday != null && worked == 0L) -> DayState.LEAVE
+                // A half-day mark with no punches is already charged as a half day (or is paid leave): not also absent.
+                mark == DayMark.HALF_DAY && worked == 0L && date != today -> DayState.LEAVE
                 worked == 0L && date == today -> DayState.TODAY
                 worked == 0L -> if (workDay) DayState.ABSENT else DayState.OFF
                 late -> DayState.LATE
                 date == today -> DayState.TODAY
-                worked < required -> DayState.SHORT
+                worked < required && workDay -> DayState.SHORT
                 else -> DayState.OK
             }
             DayReport(date, firstIn, lastOut, worked, lunch, if (worked > 0) (worked - required).coerceAtLeast(0) else 0,
@@ -125,10 +131,11 @@ object MonthReports {
             lateDays = days.count { it.late },
             leaveDays = days.count { it.mark?.fullDayOff == true },
             targetSec = sched.netMinutes * 60L,
-            holidayDays = days.count { it.holiday != null && it.date.dayOfWeek in sched.workDays },
-            workingDays = days.count { it.date.dayOfWeek in sched.workDays && it.holiday == null },
+            holidayDays = days.count { com.attendance.tracker.data.Holidays.name(it.date) != null && it.date.dayOfWeek in sched.workDays },
+            // A public holiday is never a working day, even when you also marked it (that only hides the holiday label).
+            workingDays = days.count { it.date.dayOfWeek in sched.workDays && com.attendance.tracker.data.Holidays.name(it.date) == null },
             absentDays = days.count { it.state == DayState.ABSENT },
-            halfDays = days.count { it.mark == DayMark.HALF_DAY },
+            halfDays = days.count { it.mark == DayMark.HALF_DAY && it.date.toString() !in paidHalfLeave },
             permissionMin = days.sumOf { it.permissionMin },
         )
     }

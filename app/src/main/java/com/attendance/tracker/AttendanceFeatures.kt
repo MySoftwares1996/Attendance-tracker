@@ -70,7 +70,9 @@ fun AttendanceController.regularisationList(month: java.time.YearMonth): List<Re
         val inT = d.firstInMs?.let { clock(it) } ?: "\u2014"
         val outT = d.lastOutMs?.let { clock(it) } ?: "\u2014"
         val manual = d.punches.count { it.detail.startsWith(MANUAL_PREFIX) }
-        val target = netTargetSec(d.date)
+        // Weekly offs, holidays and leave have no target, so working them is never "short".
+        val isWorkDay = d.date.dayOfWeek in settings.settings.value.schedule.workDays && d.holiday == null && d.mark?.fullDayOff != true
+        val target = if (isWorkDay) netTargetSec(d.date) else 0L
         val issue = com.attendance.tracker.core.Regularisation.issue(
             absentUnmarked = d.state == com.attendance.tracker.report.DayState.ABSENT && d.mark == null,
             hasIn = d.firstInMs != null, hasOut = d.lastOutMs != null,
@@ -139,7 +141,8 @@ fun AttendanceController.leaveWorkingDays(from: LocalDate, to: LocalDate): List<
 fun AttendanceController.applyLeave(from: LocalDate, to: LocalDate, type: LeaveType, half: Boolean, reason: String): Int {
     val days = leaveWorkingDays(from, to)
     days.forEach { d ->
-        val mark = if (half && type != LeaveType.UNPAID) DayMark.HALF_DAY else type.mark
+        // A half day (paid or unpaid) is a Half day mark; the note tells the payslip whether it is paid leave.
+        val mark = if (half) DayMark.HALF_DAY else type.mark
         db.setDayMarkWithNote(d.toString(), mark, com.attendance.tracker.core.LeaveNote.format(type.code, half, reason))
     }
     com.attendance.tracker.service.CalendarSync.syncSoon(app)

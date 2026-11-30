@@ -104,7 +104,8 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         val confirmed = clear >= COARSE_FAR_M || (coarseFarCount >= 2 && s.timeMs - coarseFirstMs >= 60_000L)
         if (!confirmed) return Result.Accepted(Zone.OUTSIDE, GeoMath.distanceM(s.lat, s.lng, office.lat, office.lng), edge, null, null)
         val last = lastAccepted
-        val at = last?.timeMs?.takeIf { it <= coarseFirstMs } ?: coarseFirstMs
+        // Only back-date to the last good reading if it was recent; after a long silence it says nothing about when you left.
+        val at = last?.timeMs?.takeIf { it <= coarseFirstMs && coarseFirstMs - it <= COARSE_BACKDATE_MAX_MS } ?: coarseFirstMs
         val t = Transition(presence, Presence.OUTSIDE, at, null, ((coarseFirstMs - at) / 1000).coerceAtLeast(0), byCoarse = true)
         presence = Presence.OUTSIDE
         candidate = null; candidateCount = 0; lastGate = null
@@ -305,6 +306,8 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         const val COARSE_MARGIN_M = 300.0
         /** …or at once when it's this far away. */
         const val COARSE_FAR_M = 1_500.0
+        /** The OUT is timed at the last good reading only if that was at most this long before the first coarse one. */
+        const val COARSE_BACKDATE_MAX_MS = 90 * 60_000L
         /** Sustained OUT: centre outside on this many readings spanning at least this long. */
         const val SUSTAIN_OUT_READINGS = 4
         const val SUSTAIN_OUT_MS = 6 * 60_000L

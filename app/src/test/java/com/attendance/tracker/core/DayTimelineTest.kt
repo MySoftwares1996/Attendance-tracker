@@ -51,4 +51,11 @@ class DayTimelineTest {
         // Lunch rule: 60 min allowance, 70 min break taken → nothing more off → net 9h 26m.
         org.junit.Assert.assertEquals(566 * 60L, WorkedTime.netSec(office, 0, DayTimeline.breakSec(ev, segs), 3600))
     }
+
+    @Test fun outAndInAtTheSameMomentJoinIntoOneStay() {
+        val ev = listOf(Event(9 * h, Ev.IN), Event(12 * h, Ev.IN), Event(12 * h, Ev.OUT), Event(15 * h, Ev.OUT))
+        val segs = DayTimeline.segments(ev, 15 * h)
+        assertEquals(listOf(Kind.OFFICE), segs.map { it.kind })
+        assertEquals(6 * 3600L, segs.single().seconds)
+    }
 }

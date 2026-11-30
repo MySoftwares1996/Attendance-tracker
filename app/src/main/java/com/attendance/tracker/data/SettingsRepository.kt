@@ -26,6 +26,30 @@ class SettingsRepository(context: Context) {
     val settings: StateFlow<AppSettings> = _settings
 
     /** Forget once-a-day reminder flags (after clearing records). */
+    /**
+     * One-time reminder flags ("pre_2026-11-30", "break_<ms>_2", ...) are only needed for the day they belong to.
+     * Drops the ones older than [keepDays] so the settings file doesn't grow forever.
+     */
+    fun pruneOnceFlags(keepDays: Long = 45) {
+        val cutoff = java.time.LocalDate.now().minusDays(keepDays)
+        val cutoffMs = System.currentTimeMillis() - keepDays * 86_400_000L
+        val date = Regex("\\d{4}-\\d{2}(?:-\\d{2})?")
+        val old = prefs.all.keys.filter { it.startsWith("once_") }.filter { k ->
+            val body = k.removePrefix("once_")
+            val d = date.find(body)?.value
+            when {
+                d != null -> runCatching {
+                    // Whole-month keys ("monthly_2026-10") are dated by the 1st.
+                    (if (d.length == 7) java.time.LocalDate.parse("$d-01") else java.time.LocalDate.parse(d)).isBefore(cutoff)
+                }.getOrDefault(false)
+                body.startsWith("break_") -> body.split("_").getOrNull(1)?.toLongOrNull()?.let { it < cutoffMs } == true
+                body.startsWith("mock_") -> body.removePrefix("mock_").toLongOrNull()?.let { it * 3_600_000L < cutoffMs } == true
+                else -> false
+            }
+        }
+        if (old.isNotEmpty()) prefs.edit().apply { old.forEach { remove(it) } }.apply()
+    }
+
     fun clearOnceFlags() {
         val e = prefs.edit()
         prefs.all.keys.filter { it.startsWith("once_") }.forEach { e.remove(it) }
