@@ -46,6 +46,8 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         val timedByGate: Boolean = false,
         /** No reading landed at the gate; it was worked out from the path across the boundary. */
         val gateFromPath: Boolean = false,
+        /** Readings were missing around the crossing; [atMs] was estimated from the path at walking pace. */
+        val timedByPath: Boolean = false,
     )
 
     var presence: Presence = initial
@@ -187,8 +189,29 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
                             }
                         }
                     }
+                    // Readings missing around the crossing (weak GPS indoors, phone asleep): don't stamp the punch
+                    // with the late reading. Estimate when you crossed from the path at walking pace:
+                    //  IN  = last reading outside + time to walk from there to the gate / boundary,
+                    //  OUT = first reading outside − time to walk there from the gate / boundary.
+                    var byPath = false
+                    val before = candidatePrevSample; val after = candidateFirstSample
+                    if (!byGate && before != null && after != null && after.timeMs - before.timeMs >= PATH_TIME_MIN_GAP_MS) {
+                        fun distToCrossing(p: LocationSample): Double = usedGate?.let { GeoMath.distanceM(p.lat, p.lng, it.lat, it.lng) }
+                            ?: office.nearestOnBoundary(p.lat, p.lng).second
+                        if (zonePresence == Presence.INSIDE) {
+                            val d = distToCrossing(before)
+                            if (office.edgeDistanceM(before.lat, before.lng) > 0 && d <= PATH_TIME_MAX_M) {
+                                at = minOf(candidateSinceMs, before.timeMs + (d / WALK_MPS * 1000).toLong()); byPath = true
+                            }
+                        } else {
+                            val d = distToCrossing(after)
+                            if (d <= PATH_TIME_MAX_M) {
+                                at = maxOf(before.timeMs, after.timeMs - (d / WALK_MPS * 1000).toLong()); byPath = true
+                            }
+                        }
+                    }
                     val gap = ((candidateSinceMs - candidatePrevMs) / 1000).coerceAtLeast(0)
-                    transition = Transition(presence, zonePresence, at, usedGate, gap, byGate, gateFromPath = pathGate != null)
+                    transition = Transition(presence, zonePresence, at, usedGate, gap, byGate, gateFromPath = pathGate != null, timedByPath = byPath)
                     presence = zonePresence
                     candidate = null; candidateCount = 0
                     lastGate = null
@@ -216,6 +239,12 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
     companion object {
         /** A gate this close to your path across the boundary is taken as the one you used. */
         const val PATH_GATE_M = 60.0
+        /** Walking pace used to estimate a crossing time from the path (m/s). */
+        const val WALK_MPS = 1.4
+        /** Only estimate from the path when the reading was this close to the gate / boundary… */
+        const val PATH_TIME_MAX_M = 300.0
+        /** …and readings were missing for at least this long around the crossing. */
+        const val PATH_TIME_MIN_GAP_MS = 2 * 60_000L
         /** OUT without a gate: reading at least this accurate… */
         const val STRICT_OUT_ACC_M = 20f
         /** …or its whole accuracy circle at least this far outside the boundary. */

@@ -203,6 +203,27 @@ class PresenceEngineTest {
         assertEquals(Presence.OUTSIDE, tr?.to)
     }
 
+    @Test fun arrivalIsTimedAtTheGateEvenWhenIndoorReadingsComeLate() {
+        // 10:24 a reading 100 m before the gate (outside), then nothing usable until 10:44 deep inside.
+        val e = PresenceEngine(Presence.OUTSIDE)
+        val kx = 111_195.0 * kotlin.math.cos(Math.toRadians(gate.lat))
+        fun west(m: Double, t: Long) = LocationSample(gate.lat, gate.lng - m / kx, 8f, t)
+        val t0 = 1_000_000L
+        e.process(west(100.0, t0), office, cfg, t0)
+        var tr: PresenceEngine.Transition? = null
+        var t = t0 + 20 * 60_000L
+        repeat(3) { i ->
+            val r = e.process(at(0.0, 8f, t), office, cfg, t) as PresenceEngine.Result.Accepted
+            tr = r.transition ?: tr
+            t += 15_000
+        }
+        assertEquals(Presence.INSIDE, tr?.to)
+        assertTrue(tr!!.timedByPath)
+        // ≈ 10:24 + 100 m at walking pace (~71 s), not 10:44.
+        assertTrue(tr!!.atMs - t0 in 60_000L..85_000L)
+        assertEquals("Main Gate", tr!!.gate?.name)
+    }
+
     @Test fun wifiCheckInWhenGpsCannotTell() {
         val e = PresenceEngine(Presence.UNKNOWN)
         assertEquals(Presence.INSIDE, e.wifiCheckIn(1000)?.to)

@@ -194,10 +194,13 @@ object AttendanceController {
                     settings.presence = t.to
                     val gateTxt = t.gate?.let { when {
                         t.timedByGate -> " via ${it.name} (gate time)"
+                        t.gateFromPath && t.timedByPath -> " via ${it.name} (gate & time from your path)"
                         t.gateFromPath -> " via ${it.name} (from your path)"
                         else -> " via ${it.name}"
                     } } ?: ""
-                    val gapTxt = if (t.gapBeforeSec >= GAP_NOTE_SEC)
+                    val gapTxt = if (t.timedByPath && t.gate == null) " \u00b7 time estimated from your path"
+                    else if (t.timedByPath) ""
+                    else if (t.gapBeforeSec >= GAP_NOTE_SEC)
                         " · detected after ${t.gapBeforeSec / 60} min without location, time approximate" else ""
                     when (t.to) {
                         Presence.INSIDE -> {
