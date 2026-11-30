@@ -398,7 +398,12 @@ object AttendanceController {
         }
         val active = settings.lunch
         if (active.active && active.startedAtMs in from until to) total += ((nowMs - active.startedAtMs) / 1000).coerceAtLeast(0)
-        return total
+        // Outings you came back from count as your lunch break too (e.g. OUT 2:14, IN 3:24 = 70 min).
+        val ev = db.events(from, to)
+        val tev = timelineEvents(ev)
+        val withOutings = com.attendance.tracker.core.DayTimeline.breakSec(tev,
+            com.attendance.tracker.core.DayTimeline.segments(tev, minOf(nowMs, to)))
+        return maxOf(total, withOutings)
     }
 
     fun plan(nowMs: Long = System.currentTimeMillis()): DayPlan {
@@ -876,11 +881,14 @@ object AttendanceController {
 
     /** Time in office + on duty (lunch excluded), before the lunch deduction. */
     fun presenceSec(ev: List<com.attendance.tracker.data.AttendanceEvent>, closeMs: Long): Triple<Long, Long, Long> {
-        val t = com.attendance.tracker.core.DayTimeline.totals(com.attendance.tracker.core.DayTimeline.segments(timelineEvents(ev), closeMs))
+        val tev = timelineEvents(ev)
+        val segs = com.attendance.tracker.core.DayTimeline.segments(tev, closeMs)
+        val t = com.attendance.tracker.core.DayTimeline.totals(segs)
+        // Third value = break time against the lunch allowance: declared lunch + outings you came back from.
         return Triple(
             t[com.attendance.tracker.core.DayTimeline.Kind.OFFICE] ?: 0L,
             t[com.attendance.tracker.core.DayTimeline.Kind.DUTY] ?: 0L,
-            t[com.attendance.tracker.core.DayTimeline.Kind.LUNCH] ?: 0L,
+            com.attendance.tracker.core.DayTimeline.breakSec(tev, segs),
         )
     }
 

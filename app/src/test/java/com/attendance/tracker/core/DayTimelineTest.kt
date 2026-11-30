@@ -35,4 +35,20 @@ class DayTimelineTest {
     @Test fun nothingBeforeFirstIn() {
         assertTrue(DayTimeline.segments(listOf(Event(8 * h, Ev.OUT)), 9 * h).isEmpty())
     }
+
+    @Test fun outingBetweenPunchesCountsAsBreak() {
+        val m = 60_000L
+        // IN 10:25, OUT 14:14, IN 15:24, OUT 21:01 (minutes from midnight)
+        val ev = listOf(
+            DayTimeline.Event(625 * m, DayTimeline.Ev.IN), DayTimeline.Event(854 * m, DayTimeline.Ev.OUT),
+            DayTimeline.Event(924 * m, DayTimeline.Ev.IN), DayTimeline.Event(1261 * m, DayTimeline.Ev.OUT),
+        )
+        val segs = DayTimeline.segments(ev, 1320 * m)   // looking at 22:00
+        // 70 min outing counts; the hour after 21:01 does not.
+        org.junit.Assert.assertEquals(70 * 60L, DayTimeline.breakSec(ev, segs))
+        val office = DayTimeline.totals(segs)[DayTimeline.Kind.OFFICE]!!
+        org.junit.Assert.assertEquals((229 + 337) * 60L, office)                  // 9h 26m
+        // Lunch rule: 60 min allowance, 70 min break taken → nothing more off → net 9h 26m.
+        org.junit.Assert.assertEquals(566 * 60L, WorkedTime.netSec(office, 0, DayTimeline.breakSec(ev, segs), 3600))
+    }
 }

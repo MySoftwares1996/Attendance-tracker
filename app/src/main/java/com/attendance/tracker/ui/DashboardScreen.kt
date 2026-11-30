@@ -141,7 +141,9 @@ private fun liveDay(nowMs: Long, plan: DayPlan?, timeline: List<AttendanceEvent>
     val tot = DayTimeline.totals(segs)
     val office = tot[DayTimeline.Kind.OFFICE] ?: 0L
     val duty = tot[DayTimeline.Kind.DUTY] ?: 0L
-    val lunch = tot[DayTimeline.Kind.LUNCH] ?: 0L
+    val lunchDeclared = tot[DayTimeline.Kind.LUNCH] ?: 0L
+    // Break against the lunch allowance: declared lunch + outings you came back from.
+    val lunch = DayTimeline.breakSec(AttendanceController.timelineEvents(timeline), segs)
     val worked = office + duty
     val today = now.toLocalDate()
     val allowance = AttendanceController.lunchAllowanceSec(today)

@@ -34,6 +34,17 @@ object DayTimeline {
         return out
     }
 
+    /**
+     * Break time that counts toward the daily lunch allowance: declared lunch, plus time outside
+     * between punches (an outing you came back from). Time after your last IN isn't a break.
+     */
+    fun breakSec(events: List<Event>, segs: List<Segment>): Long {
+        val lastIn = events.filter { it.ev == Ev.IN }.maxOfOrNull { it.timeMs } ?: return totals(segs)[Kind.LUNCH] ?: 0L
+        val lunch = segs.filter { it.kind == Kind.LUNCH }.sumOf { it.seconds }
+        val outings = segs.filter { it.kind == Kind.OUTSIDE && it.endMs <= lastIn }.sumOf { it.seconds }
+        return lunch + outings
+    }
+
     fun totals(segs: List<Segment>): Map<Kind, Long> =
         segs.groupBy { it.kind }.mapValues { (_, v) -> v.sumOf { it.seconds } }
 
