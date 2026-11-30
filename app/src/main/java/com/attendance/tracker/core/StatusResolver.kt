@@ -4,25 +4,6 @@ import java.time.LocalDateTime
 
 object StatusResolver {
 
-    /** True if [t] falls inside working hours. Supports night shifts (end < start). */
-    fun isWorkingTime(t: LocalDateTime, s: WorkSchedule): Boolean {
-        val m = t.hour * 60 + t.minute
-        return if (s.startMin < s.endMin) {
-            t.dayOfWeek in s.workDays && m >= s.startMin && m < s.endMin
-        } else if (s.startMin > s.endMin) {
-            (m >= s.startMin && t.dayOfWeek in s.workDays) ||
-                (m < s.endMin && t.dayOfWeek.minus(1) in s.workDays)
-        } else {
-            false
-        }
-    }
-
-    fun isLunchWindow(t: LocalDateTime, s: WorkSchedule): Boolean {
-        val m = t.hour * 60 + t.minute
-        return if (s.lunchStartMin <= s.lunchEndMin) m >= s.lunchStartMin && m < s.lunchEndMin
-        else m >= s.lunchStartMin || m < s.lunchEndMin
-    }
-
     fun resolve(
         now: LocalDateTime,
         nowMs: Long,
@@ -43,11 +24,8 @@ object StatusResolver {
         }
         if (onDuty && presence != Presence.INSIDE) return WorkStatus.ON_DUTY
         val start = plan.start
-        if (start == null) {
-            // Flexible day and you haven't arrived yet.
-            val ls = plan.latestStart
-            return if (ls != null && now >= ls) WorkStatus.LATE else WorkStatus.NOT_STARTED
-        }
+        // Your day starts when you arrive: until then it hasn't started (there is no arrival deadline).
+        if (start == null) return WorkStatus.NOT_STARTED
         if (now < start) return WorkStatus.NOT_STARTED
         val end = plan.expectedEnd
         if (end != null && now >= end) {
@@ -70,11 +48,7 @@ object StatusResolver {
             start == null -> "Reach the office first — your day starts when you arrive"
             now < start -> "Working hours haven't started yet"
             plan.expectedEnd != null && now >= plan.expectedEnd -> "Your working day is already complete"
-            schedule.restrictLunchToWindow && !isLunchWindow(now, schedule) ->
-                "Lunch can only be declared between ${fmt(schedule.lunchStartMin)} and ${fmt(schedule.lunchEndMin)}"
             else -> null
         }
     }
-
-    fun fmt(min: Int): String = "%02d:%02d".format(min / 60, min % 60)
 }

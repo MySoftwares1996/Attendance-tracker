@@ -232,7 +232,7 @@ private fun dayColors(state: DayState): Pair<Color, Color> {
     return when (state) {
         DayState.OK -> c.successSoft to c.success
         DayState.SHORT -> c.warningSoft to c.warning
-        DayState.LATE, DayState.ABSENT -> c.dangerSoft to c.danger
+        DayState.ABSENT -> c.dangerSoft to c.danger
         DayState.LEAVE -> Color(0x268E63E0) to Color(0xFF8E63E0)
         DayState.TODAY -> c.accent to Color.White
         DayState.OFF, DayState.FUTURE -> Color.Transparent to c.textSecondary

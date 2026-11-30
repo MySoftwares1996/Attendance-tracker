@@ -56,7 +56,7 @@ class SettingsRepository(context: Context) {
         e.apply()
     }
 
-    /** Wipe all settings (office, gates, hours, Wi-Fi…). Permissions are untouched. */
+    /** Wipe all settings (office, gates, hours…). Permissions are untouched. */
     fun wipe() {
         prefs.edit().clear().commit()
         reload()
@@ -82,12 +82,8 @@ class SettingsRepository(context: Context) {
                 .put("lng", o.lng).put("r", o.radiusM).put("gates", gates).put("poly", poly).toString())
         }
         val sc = s.schedule
-        e.putInt("startMin", sc.startMin).putInt("endMin", sc.endMin)
-            .putString("workDays", sc.workDays.joinToString(",") { it.name })
-            .putInt("lunchStartMin", sc.lunchStartMin).putInt("lunchEndMin", sc.lunchEndMin)
-            .putInt("maxLunch", sc.maxLunchMinutes).putBoolean("restrictLunch", sc.restrictLunchToWindow)
-            .putBoolean("flexible", sc.flexible).putInt("earliestStart", sc.earliestStartMin)
-            .putInt("latestStart", sc.latestStartMin).putInt("netMin", sc.netMinutes)
+        e.putString("workDays", sc.workDays.joinToString(",") { it.name })
+            .putInt("maxLunch", sc.maxLunchMinutes).putInt("netMin", sc.netMinutes)
             .putInt("overtimeUntil", sc.overtimeUntilMin)
         val a = s.accuracy
         e.putFloat("maxAcc", a.maxAccuracyM).putInt("confirm", a.confirmSamples)
@@ -118,17 +114,8 @@ class SettingsRepository(context: Context) {
             ?.mapNotNull { runCatching { DayOfWeek.valueOf(it) }.getOrNull() }?.toSet()
             ?: d.workDays
         val schedule = WorkSchedule(
-            startMin = prefs.getInt("startMin", d.startMin),
-            endMin = prefs.getInt("endMin", d.endMin),
             workDays = days,
-            lunchStartMin = prefs.getInt("lunchStartMin", d.lunchStartMin),
-            lunchEndMin = prefs.getInt("lunchEndMin", d.lunchEndMin),
             maxLunchMinutes = prefs.getInt("maxLunch", d.maxLunchMinutes),
-            // No fixed lunch time and no fixed working hours: the day follows your arrival.
-            restrictLunchToWindow = false,
-            flexible = true,
-            earliestStartMin = prefs.getInt("earliestStart", d.earliestStartMin),
-            latestStartMin = prefs.getInt("latestStart", d.latestStartMin),
             // Older versions stored the whole day incl. lunch ("requiredMin"); convert once to net hours.
             netMinutes = when {
                 prefs.contains("netMin") -> prefs.getInt("netMin", d.netMinutes)

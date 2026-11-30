@@ -73,18 +73,6 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
     /** True while a possible in/out change is waiting for confirmation (poll faster). */
     val hasPendingChange: Boolean get() = candidate != null
 
-    /**
-     * Office Wi-Fi says you're here while GPS can't tell (e.g. tracking started deep inside).
-     * Marks you INSIDE and returns the transition, or null if already inside.
-     */
-    fun wifiCheckIn(atMs: Long): Transition? {
-        if (presence == Presence.INSIDE) return null
-        val t = Transition(presence, Presence.INSIDE, atMs, null)
-        presence = Presence.INSIDE
-        candidate = null; candidateCount = 0
-        return t
-    }
-
     // Coarse-but-far readings while you're marked inside.
     private var coarseFarCount = 0
     private var coarseFirstMs = 0L
@@ -129,11 +117,8 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
     }
 
     /**
-     * @param onOfficeWifi phone is connected to a saved office Wi-Fi. While true, weak or
-     * borderline "outside" readings can't punch you OUT (GPS is poor deep inside buildings);
-     * only a precise reading far outside can.
      */
-    fun process(s: LocationSample, office: OfficeConfig?, cfg: AccuracyConfig, nowMs: Long, onOfficeWifi: Boolean = false): Result {
+    fun process(s: LocationSample, office: OfficeConfig?, cfg: AccuracyConfig, nowMs: Long): Result {
         if (office == null) return Result.Rejected("Office location not configured")
         if (cfg.rejectMock && s.isMock) return Result.Rejected("Mock (fake) location detected")
         if (nowMs - s.timeMs > cfg.maxFixAgeSec * 1000L) return Result.Rejected("Stale location fix")
@@ -186,9 +171,6 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         // the boundary. Weak indoor GPS (e.g. ±32 m just after the phone wakes) can't punch you OUT.
         if (zone == Zone.OUTSIDE && presence == Presence.INSIDE && !viaGate &&
             s.accuracyM > STRICT_OUT_ACC_M && edge - s.accuracyM < STRICT_OUT_MARGIN_M
-        ) zone = Zone.AMBIGUOUS
-        if (zone == Zone.OUTSIDE && onOfficeWifi && presence != Presence.OUTSIDE && !viaGate &&
-            !(edge > WIFI_OVERRIDE_EDGE_M && s.accuracyM <= WIFI_OVERRIDE_ACC_M)
         ) zone = Zone.AMBIGUOUS
 
         val zonePresence = when (zone) {
@@ -326,11 +308,8 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         const val MAX_SPEED_MPS = 60.0
         /** A gate visit within this window before a transition is attributed to it. */
         const val GATE_WINDOW_MS = 10 * 60 * 1000L
-        /** On office Wi-Fi, only a reading this far outside with this accuracy can punch OUT. */
-        const val WIFI_OVERRIDE_EDGE_M = 60.0
-        /** A gate visit this recent lets a crossing confirm quickly, even on office Wi-Fi. */
+        /** A gate visit this recent lets a crossing confirm quickly. */
         const val GATE_FAST_MS = 90 * 1000L
-        const val WIFI_OVERRIDE_ACC_M = 20f
         /** Gate time refines the punch only if the crossing was this recent. */
         const val GATE_TIME_WINDOW_MS = 3 * 60 * 1000L
         /** Away from a gate this long = a new visit. */

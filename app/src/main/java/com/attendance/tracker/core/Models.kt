@@ -53,30 +53,20 @@ data class OfficeConfig(
     }
 }
 
-/** Working hours and lunch rules. Times are minutes since midnight (0..1439). */
+/**
+ * Working days and lunch rules. The day is flexible: it starts when you first arrive and ends
+ * [requiredMinutes] later (plus any extra lunch). Times are minutes since midnight (0..1439).
+ */
 data class WorkSchedule(
-    val startMin: Int = 9 * 60,
-    val endMin: Int = 18 * 60,
     val workDays: Set<DayOfWeek> = setOf(
         DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
         DayOfWeek.THURSDAY, DayOfWeek.FRIDAY,
     ),
-    val lunchStartMin: Int = 13 * 60,
-    val lunchEndMin: Int = 14 * 60,
+    /** Daily lunch allowance: always deducted; lunch beyond it extends the logout. */
     val maxLunchMinutes: Int = 60,
-    /** If true, lunch can only be declared inside the lunch window. */
-    val restrictLunchToWindow: Boolean = false,
-
-    // ---- Flexible hours ----
-    /** Flexible: the day starts when you arrive; logout = arrival + [requiredMinutes]. */
-    val flexible: Boolean = true,
-    /** Flexible: earliest time an arrival counts from (arriving earlier starts the day here). */
-    val earliestStartMin: Int = 8 * 60,
-    /** Flexible: arriving after this is marked late. */
-    val latestStartMin: Int = 11 * 60,
     /** Net working time per day, lunch NOT included (e.g. 8h 30m). */
     val netMinutes: Int = 8 * 60 + 30,
-    /** Overtime is counted while in office until this time (day shifts). */
+    /** Overtime is counted while in office until this time. */
     val overtimeUntilMin: Int = 23 * 60,
 ) {
     /** Length of the day at the office = net hours + the lunch that is always deducted. */
@@ -108,7 +98,6 @@ enum class Presence { UNKNOWN, INSIDE, OUTSIDE }
 enum class WorkStatus(val label: String) {
     OUTSIDE_WORKING_HOURS("Outside working hours"),
     NOT_STARTED("Work day not started"),
-    LATE("Not in office — late"),
     OVERTIME("Overtime in office"),
     DAY_OFF("Day off"),
     ON_DUTY("On duty (official work outside)"),

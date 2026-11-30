@@ -93,7 +93,7 @@ object AttendanceController {
 
     /**
      * Deletes attendance records: everything, or only what is before today.
-     * Setup (office, gates, hours, Wi-Fi) is kept and tracking carries on.
+     * Setup (office, gates, hours) is kept and tracking carries on.
      */
     @Synchronized
     /** Deletes records from [from] to [to] (both included). A copy is saved on the phone first. */
@@ -783,15 +783,13 @@ object AttendanceController {
 
     private const val LUNCH_ASK_ID = 4100
 
-    /** High-accuracy GPS from 30 min before the day can start until overtime cut-off. */
+    /** High-accuracy GPS from 5 AM on working days until overtime cut-off. */
     fun highAccuracyWanted(nowMs: Long = System.currentTimeMillis()): Boolean {
-        val s = settings.settings.value.schedule
         val now = LocalDateTime.ofInstant(Instant.ofEpochMilli(nowMs), zone())
         val p = plan(nowMs)
         if (!p.workDay) return false
         // No arrival window: on working days use precise GPS from 5 AM (it adapts by distance anyway).
-        val dayStartMin = if (s.flexible) 5 * 60 + 30 else s.startMin
-        val opens = p.date.atStartOfDay().plusMinutes(dayStartMin.toLong() - 30)
+        val opens = p.date.atStartOfDay().plusMinutes(5 * 60)
         return now >= opens && now < p.cutoff
     }
 
@@ -824,7 +822,7 @@ object AttendanceController {
         val old = lastStatus
         if (old != null && old != status) {
             db.insertEvent(nowMs, EventType.STATUS, "${old.label} → ${status.label}")
-            if (status == WorkStatus.LATE || status == WorkStatus.DAY_COMPLETE) alert(status, dayPlan)
+            if (status == WorkStatus.DAY_COMPLETE) alert(status, dayPlan)
             if (status == WorkStatus.DAY_COMPLETE && settings.autoSummary && settings.firstTime("eod_${dayPlan.date}")) {
                 notifySummary(dayPlan.date)
             }
@@ -1379,7 +1377,6 @@ object AttendanceController {
         val text = when (status) {
             WorkStatus.OUTSIDE_OFFICE -> "You are outside the office during working hours."
             WorkStatus.LUNCH_EXCEEDED -> "Lunch is over the allowed time — every extra minute is added to your logout."
-            WorkStatus.LATE -> "You haven't reached the office by the latest arrival time."
             WorkStatus.DAY_COMPLETE -> "Work day complete. Have a good evening!"
             else -> status.label
         }

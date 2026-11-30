@@ -130,35 +130,15 @@ class PresenceEngineTest {
         assertEquals(listOf(Presence.INSIDE, Presence.OUTSIDE, Presence.INSIDE, Presence.OUTSIDE), punches)
     }
 
-    @Test fun officeWifiBlocksFalseCheckout() {
+    @Test fun lunchExitThroughGateIsQuick() {
         val e = PresenceEngine(Presence.INSIDE)
         var t = 0L
-        // Weak indoor GPS drifting 160 m out (±30 m) while still on office Wi-Fi: no OUT.
-        repeat(6) {
-            t += 10_000
-            val r = e.process(at(160.0, 30f, t), office, cfg, t, onOfficeWifi = true) as PresenceEngine.Result.Accepted
-            assertNull(r.transition)
-        }
-        assertEquals(Presence.INSIDE, e.presence)
-        // Precise reading far outside still punches OUT even if Wi-Fi lingers.
-        var tr: PresenceEngine.Transition? = null
-        repeat(3) {
-            t += 10_000
-            val r = e.process(at(400.0, 8f, t), office, cfg, t, onOfficeWifi = true) as PresenceEngine.Result.Accepted
-            tr = r.transition ?: tr
-        }
-        assertEquals(Presence.OUTSIDE, tr?.to)
-    }
-
-    @Test fun lunchExitThroughGateIsQuickEvenOnOfficeWifi() {
-        val e = PresenceEngine(Presence.INSIDE)
-        var t = 0L
-        // Still on office Wi-Fi, walk through the gate and just outside (edge ~30 m).
-        e.process(LocationSample(gate.lat, gate.lng, 8f, t), office, cfg, t, onOfficeWifi = true)
+        // Walk through the gate and just outside (edge ~30 m).
+        e.process(LocationSample(gate.lat, gate.lng, 8f, t), office, cfg, t)
         var tr: PresenceEngine.Transition? = null
         repeat(2) {
             t += 5_000
-            val r = e.process(at(130.0, 8f, t), office, cfg, t, onOfficeWifi = true) as PresenceEngine.Result.Accepted
+            val r = e.process(at(130.0, 8f, t), office, cfg, t) as PresenceEngine.Result.Accepted
             tr = r.transition ?: tr
         }
         assertEquals(Presence.OUTSIDE, tr?.to)   // two readings after the gate are enough
@@ -276,12 +256,6 @@ class PresenceEngineTest {
         // And a coarse reading never punches IN.
         val o = PresenceEngine(Presence.OUTSIDE)
         assertTrue(o.process(at(0.0, 318f, t), office, cfg, t) is PresenceEngine.Result.Rejected)
-    }
-
-    @Test fun wifiCheckInWhenGpsCannotTell() {
-        val e = PresenceEngine(Presence.UNKNOWN)
-        assertEquals(Presence.INSIDE, e.wifiCheckIn(1000)?.to)
-        assertNull(e.wifiCheckIn(2000))
     }
 
     @Test fun noOfficeConfiguredIsRejected() {

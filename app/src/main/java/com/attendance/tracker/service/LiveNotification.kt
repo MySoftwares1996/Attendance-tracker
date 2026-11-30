@@ -105,11 +105,6 @@ object LiveNotification {
                 chip = "Ready"
                 text = "Logout = arrival + ${short(target)} net + ${sched.maxLunchMinutes}m lunch"
             }
-            WorkStatus.LATE -> {
-                title = "Running late"
-                text = "On time was until ${plan?.latestStart?.let { clock(it) } ?: "—"}"
-                chip = "Late"
-            }
             WorkStatus.DAY_COMPLETE -> {
                 title = "Day complete · net ${short(net)}"
                 chip = "Done"

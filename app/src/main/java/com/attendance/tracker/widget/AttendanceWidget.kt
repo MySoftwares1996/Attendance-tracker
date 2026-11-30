@@ -67,7 +67,6 @@ class AttendanceWidget : AppWidgetProvider() {
                 WorkStatus.ON_LUNCH -> "● On lunch" to 0xFFF59F00.toInt()
                 WorkStatus.LUNCH_EXCEEDED -> "● Lunch over" to 0xFFD9468F.toInt()
                 WorkStatus.OUTSIDE_OFFICE -> "● Outside office" to 0xFFF0506E.toInt()
-                WorkStatus.LATE -> "● Running late" to 0xFFF2694A.toInt()
                 WorkStatus.DAY_OFF -> "● ${plan?.dayOff ?: "Day off"}" to 0xFF8E63E0.toInt()
                 WorkStatus.ON_DUTY -> "● On duty" to 0xFF6A4FE8.toInt()
                 WorkStatus.DAY_COMPLETE -> "● Day done" to 0xFF26A69A.toInt()

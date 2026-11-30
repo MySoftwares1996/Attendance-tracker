@@ -10,7 +10,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
-enum class DayState { OK, SHORT, LATE, ABSENT, LEAVE, OFF, TODAY, FUTURE }
+enum class DayState { OK, SHORT, ABSENT, LEAVE, OFF, TODAY, FUTURE }
 
 data class DayReport(
     val date: LocalDate,
@@ -19,7 +19,6 @@ data class DayReport(
     val workedSec: Long,
     val lunchSec: Long,
     val overtimeSec: Long,
-    val late: Boolean,
     val mark: DayMark?,
     val state: DayState,
     val punches: List<AttendanceEvent>,
@@ -38,7 +37,6 @@ data class MonthReport(
     val avgSec: Long?,
     val totalSec: Long,
     val overtimeSec: Long,
-    val lateDays: Int,
     val leaveDays: Int,
     val targetSec: Long,
     val holidayDays: Int = 0,
@@ -100,7 +98,6 @@ object MonthReports {
             val required = (if (mark == DayMark.HALF_DAY) sched.netMinutes / 2 else sched.netMinutes) * 60L
             val firstIn = punches.firstOrNull { it.type == EventType.CHECK_IN }?.timeMs
             val lastOut = punches.lastOrNull { it.type == EventType.CHECK_OUT }?.timeMs
-            val late = false // no arrival deadline: the day starts whenever you arrive
             val workDay = date.dayOfWeek in sched.workDays && holiday == null && mark?.fullDayOff != true
             val state = when {
                 date.isAfter(today) && mark?.fullDayOff == true -> DayState.LEAVE
@@ -112,13 +109,12 @@ object MonthReports {
                 mark == DayMark.HALF_DAY && worked == 0L && date != today -> DayState.LEAVE
                 worked == 0L && date == today -> DayState.TODAY
                 worked == 0L -> if (workDay) DayState.ABSENT else DayState.OFF
-                late -> DayState.LATE
                 date == today -> DayState.TODAY
                 worked < required && workDay -> DayState.SHORT
                 else -> DayState.OK
             }
             DayReport(date, firstIn, lastOut, worked, lunch, if (worked > 0) (worked - required).coerceAtLeast(0) else 0,
-                late, mark, state, punches, holiday, perm,
+                mark, state, punches, holiday, perm,
                 if (punches.isEmpty()) 0L else AttendanceController.presenceSec(ev, close).let { it.first + it.second })
         }
         val workedDays = days.filter { it.workedSec > 0 }
@@ -128,7 +124,6 @@ object MonthReports {
             avgSec = WorkedTime.averageSec(days.map { it.workedSec }),
             totalSec = workedDays.sumOf { it.workedSec },
             overtimeSec = days.sumOf { it.overtimeSec },
-            lateDays = days.count { it.late },
             leaveDays = days.count { it.mark?.fullDayOff == true },
             targetSec = sched.netMinutes * 60L,
             holidayDays = days.count { com.attendance.tracker.data.Holidays.name(it.date) != null && it.date.dayOfWeek in sched.workDays },

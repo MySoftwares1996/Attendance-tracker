@@ -23,41 +23,8 @@ class StatusResolverTest {
                        lunchSec: Long = 0, lunch: LunchState = LunchState(), nowMs: Long = 0) =
         StatusResolver.resolve(now, nowMs, plan(now, s, firstIn, lunchSec), s, p, lunch)
 
-    // ---------------- fixed hours ----------------
-    private val fixed = WorkSchedule(startMin = 9 * 60, endMin = 18 * 60, flexible = false)
-
-    @Test fun fixedBasicStatuses() {
-        assertEquals(WorkStatus.IN_OFFICE, status(at(10), fixed, Presence.INSIDE, at(9)))
-        assertEquals(WorkStatus.OUTSIDE_OFFICE, status(at(10), fixed, Presence.OUTSIDE, at(9)))
-        assertEquals(WorkStatus.NOT_STARTED, status(at(8), fixed, Presence.OUTSIDE))
-        assertEquals(WorkStatus.OVERTIME, status(at(20), fixed, Presence.INSIDE, at(9)))
-        assertEquals(WorkStatus.DAY_COMPLETE, status(at(20), fixed, Presence.OUTSIDE, at(9)))
-        assertEquals(WorkStatus.OUTSIDE_WORKING_HOURS, status(at(23, 30), fixed, Presence.INSIDE, at(9)))
-        assertEquals(WorkStatus.OUTSIDE_WORKING_HOURS, status(at(10).minusDays(1), fixed, Presence.INSIDE)) // Sunday
-    }
-
-    @Test fun extraLunchExtendsFixedLogout() {
-        // 60 min allowed, took 85 → logout 18:25
-        val p = plan(at(18, 10), fixed, at(9), lunchSec = 85 * 60)
-        assertEquals(25 * 60L, p.extraLunchSec)
-        assertEquals(at(18, 25), p.expectedEnd)
-        assertEquals(WorkStatus.IN_OFFICE, status(at(18, 10), fixed, Presence.INSIDE, at(9), 85 * 60))
-        assertEquals(WorkStatus.OVERTIME, status(at(18, 30), fixed, Presence.INSIDE, at(9), 85 * 60))
-    }
-
-    @Test fun nightShiftBelongsToPreviousDay() {
-        val n = WorkSchedule(startMin = 22 * 60, endMin = 6 * 60, workDays = setOf(DayOfWeek.MONDAY), flexible = false)
-        assertEquals(WorkStatus.IN_OFFICE, status(at(23), n, Presence.INSIDE, at(22)))
-        val tue3 = at(3).plusDays(1)
-        val p = DayPlanner.plan(tue3, n, { d -> if (d == monday) at(22) else null }, { 0 })
-        assertEquals(monday, p.date)
-        assertEquals(WorkStatus.IN_OFFICE, StatusResolver.resolve(tue3, 0, p, n, Presence.INSIDE, LunchState()))
-        assertTrue(StatusResolver.isWorkingTime(tue3, n))
-        assertFalse(StatusResolver.isWorkingTime(at(3), n))
-    }
-
     // ---------------- flexible hours ----------------
-    private val flex = WorkSchedule(flexible = true, earliestStartMin = 8 * 60, latestStartMin = 11 * 60,
+    private val flex = WorkSchedule(
         netMinutes = 8 * 60, maxLunchMinutes = 60, overtimeUntilMin = 23 * 60)
 
     @Test fun flexibleLogoutFollowsArrival() {
@@ -71,7 +38,6 @@ class StatusResolverTest {
     @Test fun flexibleNeverLate() {
         assertEquals(WorkStatus.NOT_STARTED, status(at(9, 30), flex, Presence.OUTSIDE))
         assertEquals(WorkStatus.NOT_STARTED, status(at(14), flex, Presence.OUTSIDE))
-        assertFalse(plan(at(15), flex, at(13)).late)
         assertEquals(at(22), plan(at(15), flex, at(13)).expectedEnd)
     }
 
@@ -108,9 +74,6 @@ class StatusResolverTest {
     @Test fun lunchRules() {
         assertNull(StatusResolver.canStartLunch(at(13), plan(at(13), flex, at(10)), flex, LunchState()))
         assertNotNull(StatusResolver.canStartLunch(at(9), plan(at(9), flex), flex, LunchState())) // not arrived
-        assertNotNull(StatusResolver.canStartLunch(at(20), plan(at(20), fixed, at(9)), fixed, LunchState())) // day over
-        val strict = fixed.copy(restrictLunchToWindow = true)
-        assertNotNull(StatusResolver.canStartLunch(at(10), plan(at(10), strict, at(9)), strict, LunchState()))
-        assertNull(StatusResolver.canStartLunch(at(13, 15), plan(at(13, 15), strict, at(9)), strict, LunchState()))
+        assertNotNull(StatusResolver.canStartLunch(at(23, 30), plan(at(23, 30), flex, at(9)), flex, LunchState())) // day over
     }
 }
