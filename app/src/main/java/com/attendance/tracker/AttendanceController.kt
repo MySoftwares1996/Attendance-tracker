@@ -111,6 +111,7 @@ object AttendanceController {
         refresh()
     }
 
+    @Synchronized
     fun clearRecords(keepToday: Boolean) {
         // Always keep an on-phone copy first, so a reset can be undone from Backup → On-phone copies.
         com.attendance.tracker.backup.BackupManager.saveLocal(app, "before-reset")
@@ -236,11 +237,11 @@ object AttendanceController {
 
     /** Adds the distance between good fixes while on duty (ignores jitter under 25 m). */
     private fun trackDutyDistance(s: LocationSample) {
-        if (settings.dutyStartMs <= 0 || s.accuracyM > 30f) return
+        if (settings.dutyStartMs <= 0 || s.accuracyM > com.attendance.tracker.core.Rules.DUTY_DISTANCE_MAX_ACCURACY_M) return
         val prev = dutyLast
         if (prev == null) { dutyLast = s; return }
         val d = com.attendance.tracker.core.GeoMath.distanceM(prev.lat, prev.lng, s.lat, s.lng)
-        if (d >= 25.0) { settings.dutyMeters = settings.dutyMeters + d.toFloat(); dutyLast = s }
+        if (d >= com.attendance.tracker.core.Rules.DUTY_JITTER_M) { settings.dutyMeters = settings.dutyMeters + d.toFloat(); dutyLast = s }
     }
 
     // ───────────── extra work locations (client sites) ─────────────
@@ -253,18 +254,18 @@ object AttendanceController {
      */
     private fun checkSites(s: LocationSample, nowMs: Long) {
         val sites = settings.workSites
-        if (sites.isEmpty() || engine.presence == Presence.INSIDE || s.accuracyM > 40f) return
+        if (sites.isEmpty() || engine.presence == Presence.INSIDE || s.accuracyM > com.attendance.tracker.core.Rules.SITE_MAX_ACCURACY_M) return
         val at = sites.firstOrNull { com.attendance.tracker.core.GeoMath.distanceM(s.lat, s.lng, it.lat, it.lng) + s.accuracyM <= it.radiusM }
         val onSiteDuty = settings.dutyStartMs > 0 && settings.dutyReason.startsWith("At ")
         if (at != null) {
             siteAway = 0
-            if (settings.dutyStartMs <= 0 && ++siteHits >= 2) {
+            if (settings.dutyStartMs <= 0 && ++siteHits >= com.attendance.tracker.core.Rules.SITE_CONFIRM_READINGS) {
                 startDuty("At ${at.name}", s.timeMs); siteHits = 0
                 notify(4103, "At ${at.name} \u00b7 on duty", "Time here counts as work until you leave.")
             }
         } else {
             siteHits = 0
-            if (onSiteDuty && ++siteAway >= 2) { endDuty(s.timeMs, auto = true); siteAway = 0 }
+            if (onSiteDuty && ++siteAway >= com.attendance.tracker.core.Rules.SITE_CONFIRM_READINGS) { endDuty(s.timeMs, auto = true); siteAway = 0 }
         }
     }
 
@@ -297,7 +298,7 @@ object AttendanceController {
         val prev = lastStatus
         if (lastTickMs > 0 && prev != null) {
             // Cap the gap so a killed/frozen service doesn't invent hours of time.
-            val delta = ((nowMs - lastTickMs) / 1000).coerceIn(0, 5 * 60)
+            val delta = ((nowMs - lastTickMs) / 1000).coerceIn(0, com.attendance.tracker.core.Rules.MAX_TICK_GAP_SEC)
             db.addDuration(dayKey(lastTickMs), prev.name, delta)
         }
         lastTickMs = nowMs
@@ -317,14 +318,14 @@ object AttendanceController {
 
     /** Notes when you leave home and get back, to measure travel time. */
     private fun trackHome(sample: LocationSample) {
-        if (!settings.hasHome || sample.isMock || sample.accuracyM > 60f) return
+        if (!settings.hasHome || sample.isMock || sample.accuracyM > com.attendance.tracker.core.Rules.HOME_MAX_ACCURACY_M) return
         val d = com.attendance.tracker.core.GeoMath.distanceM(sample.lat, sample.lng, settings.homeLat, settings.homeLng)
         val was = settings.atHome
-        if (d <= 120) {
+        if (d <= com.attendance.tracker.core.Rules.HOME_ARRIVE_M) {
             if (was == false) db.insertEvent(sample.timeMs, EventType.REACHED_HOME, "Reached home")
             if (was != true) settings.atHome = true
             settings.lastAtHomeMs = sample.timeMs
-        } else if (d > 250) {
+        } else if (d > com.attendance.tracker.core.Rules.HOME_LEAVE_M) {
             // Left: timed at the last moment you were seen at home.
             if (was == true) db.insertEvent(settings.lastAtHomeMs.takeIf { it > 0 } ?: sample.timeMs, EventType.LEFT_HOME, "Left home")
             if (was != false) settings.atHome = false
@@ -564,7 +565,8 @@ object AttendanceController {
         val outAt = LocalDateTime.ofInstant(Instant.ofEpochMilli(lastOut.timeMs), zone())
         val outMin = outAt.hour * 60 + outAt.minute
         val allowance = settings.settings.value.schedule.maxLunchMinutes * 60L
-        if (gapMin !in 10..150 || outMin !in (11 * 60)..(16 * 60 + 30)) return
+        if (gapMin !in com.attendance.tracker.core.Rules.AUTO_LUNCH_MIN_GAP_MIN..com.attendance.tracker.core.Rules.AUTO_LUNCH_MAX_GAP_MIN ||
+            outMin !in com.attendance.tracker.core.Rules.AUTO_LUNCH_OUT_FROM_MIN..com.attendance.tracker.core.Rules.AUTO_LUNCH_OUT_TO_MIN) return
         if (lunchTakenSec(day, inMs) >= allowance) return
         settings.pendingLunchOut = lastOut.timeMs
         settings.pendingLunchIn = inMs
@@ -640,47 +642,47 @@ object AttendanceController {
         }
         // Morning check: near the office but no IN recorded yet.
         val minOfDay = now.hour * 60 + now.minute
-        if (plan.workDay && plan.dayOff == null && plan.start == null && minOfDay in (10 * 60 + 30) until 13 * 60) {
+        if (plan.workDay && plan.dayOff == null && plan.start == null && minOfDay in com.attendance.tracker.core.Rules.MORNING_CHECK_FROM_MIN until com.attendance.tracker.core.Rules.MORNING_CHECK_TO_MIN) {
             val st = _state.value
             val fresh = st.lastAcceptedMs?.let { nowMs - it < 10 * 60_000 } == true
-            val near = fresh && (st.edgeDistanceM ?: 9999.0) < 150.0
+            val near = fresh && (st.edgeDistanceM ?: 9999.0) < com.attendance.tracker.core.Rules.MORNING_CHECK_NEAR_M
             if (near && settings.morningCheckOn && settings.firstTime("morning_$day")) morningCheck(nowMs)
         }
         // Healthy-break nudge: 2 hours in the office since you came in or came back from lunch.
         if (status == WorkStatus.IN_OFFICE && settings.breakNudge && !lunch.active) {
             val since = _state.value.today.timeline.lastOrNull { it.type == EventType.CHECK_IN || it.type == EventType.LUNCH_END }?.timeMs
             if (since != null) {
-                val blocks = (nowMs - since) / (2 * 3_600_000L)
+                val blocks = (nowMs - since) / (com.attendance.tracker.core.Rules.BREAK_NUDGE_HOURS * 3_600_000L)
                 if (blocks >= 1 && settings.firstTime("break_${since}_$blocks"))
                     notify(4208, "Time for a short break \u2615", "${blocks * 2} hours at work without a break. Stretch, walk, drink some water.", snooze = true)
             }
         }
         // Monthly summary on the 1st (from 9 AM) for last month.
-        if (now.dayOfMonth == 1 && minOfDay >= 9 * 60 && settings.remindMonthly) {
+        if (now.dayOfMonth == 1 && minOfDay >= com.attendance.tracker.core.Rules.MONTHLY_SUMMARY_FROM_MIN && settings.remindMonthly) {
             val last = java.time.YearMonth.from(now).minusMonths(1)
             if (settings.firstTime("monthly_$last")) runCatching { monthlySummary(last) }
         }
         // Missed-OUT safety net: yesterday ended with an IN and no OUT.
-        if (minOfDay >= 6 * 60 && settings.missedOutCheckOn && settings.firstTime("missedout_$day")) {
+        if (minOfDay >= com.attendance.tracker.core.Rules.MISSED_OUT_CHECK_FROM_MIN && settings.missedOutCheckOn && settings.firstTime("missedout_$day")) {
             missedOutYesterday(now.toLocalDate())?.let { (_, inMs) ->
                 notify(4207, "No OUT recorded yesterday", "Last IN was ${clock(inMs)}. Open the app and add the time you left so the day counts correctly.")
             }
         }
         // Weekly report: Saturday evening (or Sunday if Saturday was missed).
-        if ((now.dayOfWeek == java.time.DayOfWeek.SATURDAY && minOfDay >= 18 * 60) || now.dayOfWeek == java.time.DayOfWeek.SUNDAY) {
+        if ((now.dayOfWeek == java.time.DayOfWeek.SATURDAY && minOfDay >= com.attendance.tracker.core.Rules.WEEKLY_REPORT_SATURDAY_FROM_MIN) || now.dayOfWeek == java.time.DayOfWeek.SUNDAY) {
             val wk = now.toLocalDate().with(java.time.DayOfWeek.MONDAY).toString()
             if (settings.remindWeekly && settings.firstTime("weekly_$wk")) runCatching { weeklyReport(now.toLocalDate()) }
         }
         // Lunch reminder: in the office, no lunch yet by 2 PM (the hour comes off at 4 PM anyway).
         if (status == WorkStatus.IN_OFFICE && settings.remindLunchOver && plan.lunchTakenSec == 0L && !lunch.active &&
-            minOfDay in (14 * 60) until settings.lunchDeductAtMin && settings.firstTime("lunchremind_$day")) {
+            minOfDay in com.attendance.tracker.core.Rules.NO_LUNCH_REMINDER_FROM_MIN until settings.lunchDeductAtMin && settings.firstTime("lunchremind_$day")) {
             val at = settings.lunchDeductAtMin
             notify(4204, "No lunch yet \uD83C\uDF74",
                 "Take your break \u2014 the ${settings.settings.value.schedule.maxLunchMinutes} min is deducted at ${"%d:%02d %s".format(if ((at / 60) % 12 == 0) 12 else (at / 60) % 12, at % 60, if (at < 720) "AM" else "PM")} even if you skip it.", snooze = true)
         }
         if (lunch.active && settings.remindLunchOver) {
             val over = plan.lunchTakenSec - settings.settings.value.schedule.maxLunchMinutes * 60L
-            if (over >= 5 * 60 && settings.firstTime("lunchover_$day")) {
+            if (over >= com.attendance.tracker.core.Rules.LUNCH_OVER_ALERT_SEC && settings.firstTime("lunchover_$day")) {
                 notify(4203, "Lunch is ${over / 60} min over", "Logout moves to ${end?.let { clock(it) } ?: "later"}.", snooze = true)
             }
         }
@@ -789,7 +791,7 @@ object AttendanceController {
         val p = plan(nowMs)
         if (!p.workDay) return false
         // No arrival window: on working days use precise GPS from 5 AM (it adapts by distance anyway).
-        val opens = p.date.atStartOfDay().plusMinutes(5 * 60)
+        val opens = p.date.atStartOfDay().plusMinutes(com.attendance.tracker.core.Rules.HIGH_ACCURACY_FROM_MIN.toLong())
         return now >= opens && now < p.cutoff
     }
 
@@ -810,10 +812,10 @@ object AttendanceController {
         val dutyStart = settings.dutyStartMs
         if (dutyStart > 0) {
             val dp = plan(dutyStart)
-            val over = now >= dp.cutoff
-            if (over) {
-                val endAt = dp.expectedEnd?.atZone(zone())?.toInstant()?.toEpochMilli()?.takeIf { it > dutyStart && it <= nowMs }
-                    ?: nowMs
+            val endAt = com.attendance.tracker.core.DutyRules.autoEndMs(
+                dutyStart, dp.expectedEnd?.atZone(zone())?.toInstant()?.toEpochMilli(),
+                dp.cutoff.atZone(zone()).toInstant().toEpochMilli(), nowMs)
+            if (endAt != null) {
                 endDuty(endAt, auto = true)
                 dayPlan = plan(nowMs)
             }
@@ -1338,7 +1340,7 @@ object AttendanceController {
      */
     @Synchronized
     fun undoPunch(atMs: Long, isIn: Boolean): Boolean {
-        if (System.currentTimeMillis() - atMs > 5 * 60_000L) return false
+        if (System.currentTimeMillis() - atMs > com.attendance.tracker.core.Rules.UNDO_WINDOW_MS) return false
         val type = if (isIn) EventType.CHECK_IN else EventType.CHECK_OUT
         val ev = db.events(atMs - 1, atMs + 1).firstOrNull { it.type == type } ?: return false
         db.deleteEvent(ev.id)

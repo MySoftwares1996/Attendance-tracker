@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- No cloud backup (records hold GPS history and pay details). Moving to a new phone by cable or
+     Wi-Fi direct transfer still carries everything over. -->
 <data-extraction-rules>
     <cloud-backup>
-        <include domain="sharedpref" path="attendance_settings.xml" />
-        <include domain="sharedpref" path="perm.xml" />
-        <include domain="sharedpref" path="trust.xml" />
-        <include domain="database" path="attendance.db" />
-        <include domain="file" path="backups/" />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="file" path="." />
     </cloud-backup>
     <device-transfer>
         <include domain="sharedpref" path="attendance_settings.xml" />

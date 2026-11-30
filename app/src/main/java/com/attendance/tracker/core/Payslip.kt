@@ -63,23 +63,22 @@ object PayCalculator {
     }
 
     /**
-     * Yearly income tax under the new regime (FY 2025-26): ₹75,000 standard deduction, slabs of 4 lakh
-     * (0 / 5 / 10 / 15 / 20 / 25 / 30%), no tax up to ₹12 lakh taxable (rebate, with marginal relief), 4% cess.
+     * Yearly income tax under the new regime for the given [regime] (slabs, standard deduction,
+     * no tax up to the rebate limit with marginal relief, then cess).
      */
-    fun annualTaxNewRegime(annualSalary: Double): Double {
-        val taxable = (annualSalary - 75_000).coerceAtLeast(0.0)
-        val slabs = listOf(400_000.0 to 0.0, 800_000.0 to 0.05, 1_200_000.0 to 0.10, 1_600_000.0 to 0.15,
-            2_000_000.0 to 0.20, 2_400_000.0 to 0.25, Double.MAX_VALUE to 0.30)
+    fun annualTaxNewRegime(annualSalary: Double, regime: TaxRegime = TaxTables.latest): Double {
+        val taxable = (annualSalary - regime.standardDeduction).coerceAtLeast(0.0)
         var tax = 0.0; var lower = 0.0
-        for ((upper, rate) in slabs) {
+        for ((upper, rate) in regime.slabs) {
             if (taxable > lower) tax += (minOf(taxable, upper) - lower) * rate
             lower = upper
         }
-        tax = if (taxable <= 1_200_000) 0.0 else minOf(tax, taxable - 1_200_000) // rebate + marginal relief
-        return r2(tax * 1.04)
+        tax = if (taxable <= regime.rebateLimit) 0.0 else minOf(tax, taxable - regime.rebateLimit) // rebate + marginal relief
+        return r2(tax * (1 + regime.cess))
     }
 
-    fun payslip(r: SalaryRules, workingDays: Int, overtimeSec: Long, absentDays: Int, halfDays: Int, calendarDays: Int = 30): Payslip {
+    fun payslip(r: SalaryRules, workingDays: Int, overtimeSec: Long, absentDays: Int, halfDays: Int, calendarDays: Int = 30,
+                financialYear: Int? = null): Payslip {
         val divisor = dayDivisor(r, workingDays, calendarDays)
         val perDay = if (divisor > 0) r.monthlyGross / divisor else 0.0
         val ot = r2(overtimeSec / 3600.0 * r.overtimeRatePerHour)
@@ -100,7 +99,7 @@ object PayCalculator {
         // Taxable salary for the year: CTC minus the employer's PF and gratuity (not taxed as salary).
         val fullPfBase = if (r.pfCapOn) minOf(fullBasic, r.pfCapBasic) else fullBasic
         val fullEmployerPf = if (r.pfEnabled && r.employerPfInSalary) fullPfBase * r.employerPfPercent / 100 else 0.0
-        val tds = if (r.autoTds) r2(annualTaxNewRegime((r.monthlyGross - fullEmployerPf - gratuity) * 12) / 12) else r.tds
+        val tds = if (r.autoTds) r2(annualTaxNewRegime((r.monthlyGross - fullEmployerPf - gratuity) * 12, TaxTables.forFinancialYear(financialYear)) / 12) else r.tds
         val esiBase = r.monthlyGross * paidFraction + ot
         val esi = if (r.esiEnabled && r.monthlyGross <= r.esiGrossLimit) r2(esiBase * r.esiPercent / 100) else 0.0
         val deductions = buildList {
@@ -118,4 +117,37 @@ object PayCalculator {
         }
         return Payslip(earnings, deductions)
     }
+}
+
+/** Income-tax rules for one financial year. [slabs] are (upper limit, rate) pairs, lowest first. */
+data class TaxRegime(
+    val standardDeduction: Double,
+    val slabs: List<Pair<Double, Double>>,
+    /** No tax at or below this taxable income (with marginal relief just above it). */
+    val rebateLimit: Double,
+    val cess: Double,
+)
+
+/**
+ * New-regime tax tables by financial year (the year it starts in: 2025 = FY 2025-26).
+ * A year with no entry of its own uses the latest earlier one — add a new entry when the rules change.
+ */
+object TaxTables {
+    private val FY2025 = TaxRegime(
+        standardDeduction = 75_000.0,
+        slabs = listOf(400_000.0 to 0.0, 800_000.0 to 0.05, 1_200_000.0 to 0.10, 1_600_000.0 to 0.15,
+            2_000_000.0 to 0.20, 2_400_000.0 to 0.25, Double.MAX_VALUE to 0.30),
+        rebateLimit = 1_200_000.0,
+        cess = 0.04,
+    )
+    private val byYear: Map<Int, TaxRegime> = mapOf(2025 to FY2025)
+
+    val latest: TaxRegime get() = byYear.getValue(byYear.keys.max())
+
+    fun forFinancialYear(startYear: Int?): TaxRegime =
+        if (startYear == null) latest
+        else byYear.entries.filter { it.key <= startYear }.maxByOrNull { it.key }?.value ?: byYear.getValue(byYear.keys.min())
+
+    /** The financial year (start year) a month falls in: April to March. */
+    fun financialYearOf(month: java.time.YearMonth): Int = if (month.monthValue >= 4) month.year else month.year - 1
 }

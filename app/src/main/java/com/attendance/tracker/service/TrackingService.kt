@@ -36,10 +36,13 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /**
@@ -67,11 +70,23 @@ class TrackingService : LifecycleService() {
     private var burstUntilMs = 0L
     private var lastBlockers: List<String> = emptyList()
 
+    /**
+     * One background thread for the database-heavy work (processing fixes, the periodic tick), so the
+     * main thread — and the screen — never waits on it. Fixes are handled in the order they arrive.
+     */
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "attendance-worker") }
+        .asCoroutineDispatcher()
+
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
-            result.locations.forEach { AttendanceController.onLocation(it.toSample()) }
-            applyMode(force = false)
-            updateNotification()
+            val samples = result.locations.map { it.toSample() }
+            lifecycleScope.launch(worker) {
+                samples.forEach { AttendanceController.onLocation(it) }
+                withContext(Dispatchers.Main) {
+                    applyMode(force = false)
+                    updateNotification()
+                }
+            }
         }
     }
 
@@ -123,8 +138,10 @@ class TrackingService : LifecycleService() {
             ticker = lifecycleScope.launch {
                 while (isActive) {
                     val now = System.currentTimeMillis()
-                    AttendanceController.recordHeartbeat(now, resumed = false)
-                    AttendanceController.tick(now)
+                    withContext(worker) {
+                        AttendanceController.recordHeartbeat(now, resumed = false)
+                        AttendanceController.tick(now)
+                    }
                     watchdog()
                     applyMode(force = false)
                     updateNotification()
@@ -242,6 +259,7 @@ class TrackingService : LifecycleService() {
         runCatching { unregisterReceiver(providerReceiver) }
         fused.removeLocationUpdates(callback)
         super.onDestroy()
+        worker.close()
     }
 
     private fun buildNotification(): Notification = LiveNotification.build(this)

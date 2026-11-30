@@ -64,6 +64,12 @@ class AttendanceDb(context: Context) :
 
     // ---- day marks (leave / holiday / WFH / half day) ----
     /** Day marks are read many times a second by the live screens; cache them until any mark changes. */
+    /** Recent event queries; the screens ask for the same day's events many times a minute. Cleared on every write. */
+    private val eventCache = java.util.concurrent.ConcurrentHashMap<Pair<Long, Long>, List<AttendanceEvent>>()
+
+    private val eventVersion = java.util.concurrent.atomic.AtomicLong()
+    private fun invalidateEvents() { eventVersion.incrementAndGet(); eventCache.clear() }
+
     private val markCache = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<com.attendance.tracker.core.DayMark>>()
 
     fun dayMark(day: String): com.attendance.tracker.core.DayMark? = markCache.getOrPut(day) {
@@ -87,14 +93,14 @@ class AttendanceDb(context: Context) :
         }
 
     fun setDayMarkWithNote(day: String, mark: com.attendance.tracker.core.DayMark, note: String) {
-        markCache.clear()
+        markCache.clear(); invalidateEvents()
         com.attendance.tracker.backup.BackupManager.backupSoon(appContext)
         writableDatabase.insertWithOnConflict("day_marks", null,
             ContentValues().apply { put("day", day); put("mark", mark.name); put("note", note) }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     fun setDayMark(day: String, mark: com.attendance.tracker.core.DayMark?) {
-        markCache.clear()
+        markCache.clear(); invalidateEvents()
         com.attendance.tracker.backup.BackupManager.backupSoon(appContext)
         if (mark == null) writableDatabase.delete("day_marks", "day=?", arrayOf(day))
         else writableDatabase.insertWithOnConflict("day_marks", null,
@@ -114,7 +120,7 @@ class AttendanceDb(context: Context) :
 
     /** Deletes attendance records before [beforeMs] / [beforeDay] (yyyy-MM-dd), or everything when null. */
     fun clearRecords(beforeMs: Long?, beforeDay: String?) {
-        markCache.clear()
+        markCache.clear(); invalidateEvents()
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -128,6 +134,7 @@ class AttendanceDb(context: Context) :
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+            markCache.clear(); invalidateEvents()
         }
     }
 
@@ -147,7 +154,7 @@ class AttendanceDb(context: Context) :
 
     /** Deletes records (events, totals, marks) from [fromDay] to [toDay] inclusive, in one transaction. */
     fun clearRange(fromMs: Long, toMs: Long, fromDay: String, toDayExclusive: String) {
-        markCache.clear()
+        markCache.clear(); invalidateEvents()
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -157,6 +164,7 @@ class AttendanceDb(context: Context) :
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+            markCache.clear(); invalidateEvents()
         }
     }
 
@@ -174,7 +182,7 @@ class AttendanceDb(context: Context) :
 
     /** Adds imported events and marks in one all-or-nothing transaction. */
     fun importBatch(events: List<Triple<Long, EventType, String>>, marks: Map<String, String>) {
-        markCache.clear()
+        markCache.clear(); invalidateEvents()
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -189,6 +197,7 @@ class AttendanceDb(context: Context) :
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+            markCache.clear(); invalidateEvents()
         }
     }
 
@@ -198,7 +207,7 @@ class AttendanceDb(context: Context) :
     }
 
     fun restoreAll(events: List<org.json.JSONArray>, durations: List<org.json.JSONArray>, marks: List<org.json.JSONArray>) {
-        markCache.clear()
+        markCache.clear(); invalidateEvents()
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -222,16 +231,19 @@ class AttendanceDb(context: Context) :
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+            markCache.clear(); invalidateEvents()
         }
     }
 
     /** Changes a punch's time and note (used for clearly-labelled corrections). */
     fun updateEvent(id: Long, timeMs: Long, detail: String) {
+        invalidateEvents()
         writableDatabase.update("events", ContentValues().apply { put("time_ms", timeMs); put("detail", detail) }, "id=?", arrayOf(id.toString()))
         com.attendance.tracker.backup.BackupManager.backupSoon(appContext)
     }
 
     fun deleteEvent(id: Long) {
+        invalidateEvents()
         writableDatabase.delete("events", "id=?", arrayOf(id.toString()))
     }
 
@@ -243,11 +255,16 @@ class AttendanceDb(context: Context) :
             put("time_ms", timeMs); put("type", type.name); put("detail", detail)
             lat?.let { put("lat", it) }; lng?.let { put("lng", it) }; acc?.let { put("acc", it) }
         }
+        invalidateEvents()
         writableDatabase.insert("events", null, cv)
+        invalidateEvents()
         if (type != EventType.STATUS && type != EventType.TRACKING) com.attendance.tracker.backup.BackupManager.backupSoon(appContext)
     }
 
     fun events(fromMs: Long, toMs: Long): List<AttendanceEvent> {
+        val key = fromMs to toMs
+        val version = eventVersion.get()
+        eventCache[key]?.let { return it }
         val out = mutableListOf<AttendanceEvent>()
         readableDatabase.rawQuery(
             "SELECT id,time_ms,type,detail,lat,lng,acc FROM events WHERE time_ms>=? AND time_ms<? ORDER BY time_ms",
@@ -263,6 +280,9 @@ class AttendanceDb(context: Context) :
                 )
             }
         }
+        if (eventCache.size > 64) eventCache.clear()
+        // Only keep the result if nothing was written while it was being read.
+        if (version == eventVersion.get()) eventCache[key] = out
         return out
     }
 
@@ -286,6 +306,7 @@ class AttendanceDb(context: Context) :
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+            markCache.clear(); invalidateEvents()
         }
     }
 

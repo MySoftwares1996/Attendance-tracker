@@ -69,4 +69,12 @@ class PayslipTest {
         // Just above 12L taxable: marginal relief caps tax at the excess
         assertEquals(1_040.0, PayCalculator.annualTaxNewRegime(1_276_000.0), 0.01)
     }
+
+    @Test fun taxTableIsPickedByFinancialYear() {
+        // April starts a new financial year; a year without its own table uses the latest earlier one.
+        assertEquals(2025, TaxTables.financialYearOf(java.time.YearMonth.of(2026, 3)))
+        assertEquals(2026, TaxTables.financialYearOf(java.time.YearMonth.of(2026, 4)))
+        assertEquals(TaxTables.forFinancialYear(2025), TaxTables.forFinancialYear(2030))
+        assertEquals(97_500.0, PayCalculator.annualTaxNewRegime(1_500_000.0, TaxTables.forFinancialYear(2026)), 0.01)
+    }
 }

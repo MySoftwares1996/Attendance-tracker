@@ -200,8 +200,10 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
 
     val plan = st.plan
     val live = liveDay(now, plan, st.today.timeline, dayDone = st.status == WorkStatus.DAY_COMPLETE)
-    val stats = remember(st.today.punches.size, now / 60_000) { AttendanceController.workedStats(now) }
-    val usualArrival = remember(LocalDate.now()) { AttendanceController.usualArrivalMin() }
+    // 30 days of punches: read off the main thread so the screen never waits on the database.
+    val stats = rememberInBackground(st.today.punches.size, now / 60_000) { AttendanceController.workedStats(now) }
+    val usualArrival = rememberInBackground(LocalDate.now()) { AttendanceController.usualArrivalMin() }
+    val commute = rememberInBackground(st.today.punches.size, LocalDate.now()) { AttendanceController.commute(LocalDate.now()) }
 
     var markOpen by remember { mutableStateOf(false) }
     var punchOpen by remember { mutableStateOf(false) }
@@ -425,13 +427,13 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
         // ── smart "leave now?" (last 30 min before logout) ──
         LeaveNowCard(st, plan, live, now)
 
-        LiveAnalysis(live, plan, st, stats, usualArrival, settings.schedule.maxLunchMinutes, settings.schedule.workDays)
+        if (stats != null) LiveAnalysis(live, plan, st, stats, usualArrival, commute, settings.schedule.maxLunchMinutes, settings.schedule.workDays)
 
         // ── punches ──
         PunchesCard(st.today.punches, now) { punchOpen = true }
 
         // ── week ──
-        WeekCard(stats)
+        stats?.let { WeekCard(it) }
 
         // ── location ──
         LocationCard(st, settings.accuracy.maxAccuracyM, now)
@@ -566,7 +568,7 @@ private fun kindLabel(k: DayTimeline.Kind) = when (k) {
 @Composable
 private fun LiveAnalysis(
     live: LiveDay, plan: DayPlan?, st: com.attendance.tracker.LiveState, stats: AttendanceController.WorkedStats,
-    usualArrival: Int?, maxLunchMin: Int, workDays: Set<java.time.DayOfWeek>,
+    usualArrival: Int?, commute: Pair<Long, Long>?, maxLunchMin: Int, workDays: Set<java.time.DayOfWeek>,
 ) {
     val c = Soft.colors
     SoftCard {
@@ -699,7 +701,7 @@ private fun LiveAnalysis(
                 else -> "your usual time"
             }, if ((diff ?: 0) >= 5) c.warning else c.success)
         }
-        AttendanceController.commute(LocalDate.now())?.let { (min, left) ->
+        commute?.let { (min, left) ->
             tiles += Tile("\uD83D\uDE97", "Commute", "$min min", "left home ${clock12(left)}", c.textSecondary)
         }
         if (st.status == WorkStatus.OUTSIDE_OFFICE) {

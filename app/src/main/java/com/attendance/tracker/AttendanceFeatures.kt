@@ -194,7 +194,7 @@ fun AttendanceController.leaveEncashment(): Pair<Double, Double>? {
     val r = settings.salaryRules
     if (r.monthlyGross <= 0) return null
     val elLeft = (leaveBalance()[LeaveType.EARNED]?.second ?: 0.0).coerceAtLeast(0.0)
-    val perDay = r.monthlyGross * r.basicPercent / 100 / 26
+    val perDay = r.monthlyGross * r.basicPercent / 100 / com.attendance.tracker.core.Rules.ENCASHMENT_DAYS
     return elLeft to elLeft * perDay
 }
 
@@ -245,7 +245,7 @@ fun AttendanceController.importReportDays(rows: List<com.attendance.tracker.core
         if (r.worked && r.outMin > r.inMin) {
             events += Triple(at(r.inMin), EventType.CHECK_IN, src)
             if (r.outsideMin > 0) {
-                val ls = maxOf(13 * 60 + 30, r.inMin + 1).coerceAtMost(r.outMin - r.outsideMin - 1)
+                val ls = maxOf(com.attendance.tracker.core.Rules.IMPORT_BREAK_FROM_MIN, r.inMin + 1).coerceAtMost(r.outMin - r.outsideMin - 1)
                 events += Triple(at(ls), EventType.LUNCH_START, "Imported \u00b7 outside time (time of day estimated)")
                 events += Triple(at(ls + r.outsideMin), EventType.LUNCH_END, "Imported")
             }

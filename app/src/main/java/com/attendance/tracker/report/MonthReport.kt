@@ -50,7 +50,8 @@ data class MonthReport(
     fun payslip(): com.attendance.tracker.core.Payslip? {
         val r = rules()
         if (r.monthlyGross <= 0.0) return null
-        return com.attendance.tracker.core.PayCalculator.payslip(r, workingDays, overtimeSec, absentDays, halfDays, month.lengthOfMonth())
+        return com.attendance.tracker.core.PayCalculator.payslip(r, workingDays, overtimeSec, absentDays, halfDays, month.lengthOfMonth(),
+            com.attendance.tracker.core.TaxTables.financialYearOf(month))
     }
 
     /** Salary settings that applied in this month (a later raise doesn't change past months). */
