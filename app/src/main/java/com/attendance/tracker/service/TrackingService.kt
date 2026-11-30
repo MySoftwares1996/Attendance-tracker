@@ -129,7 +129,9 @@ class TrackingService : LifecycleService() {
                     applyMode(force = false)
                     updateNotification()
                     runCatching { UpdateManager.checkIfDue(applicationContext) }
-                    delay(TICK_MS)
+                    // Wake at the start of each minute (or every 20 s), so the notification shows the same minute as the app.
+                    val toNextMinute = 60_000L - System.currentTimeMillis() % 60_000L + 300L
+                    delay(minOf(TICK_MS, toNextMinute))
                 }
             }
         }
