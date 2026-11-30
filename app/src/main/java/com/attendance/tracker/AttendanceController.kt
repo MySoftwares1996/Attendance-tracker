@@ -820,6 +820,16 @@ object AttendanceController {
                 dayPlan = plan(nowMs)
             }
         }
+        // A "left during work — official work?" question only makes sense while that working day is still running.
+        val pendingOut = settings.pendingDutyOutMs
+        if (pendingOut > 0) {
+            val op = plan(pendingOut)
+            val endMs = op.expectedEnd?.atZone(zone())?.toInstant()?.toEpochMilli()
+            if (now >= op.cutoff || (endMs != null && pendingOut >= endMs)) {
+                dismissPendingDutySilently()
+                cancelEarlyLeave()
+            }
+        }
         val status = StatusResolver.resolve(now, nowMs, dayPlan, s.schedule, engine.presence, lunch, onDuty = settings.dutyStartMs > 0)
         val old = lastStatus
         if (old != null && old != status) {
@@ -1067,6 +1077,10 @@ object AttendanceController {
         val now = LocalDateTime.ofInstant(Instant.ofEpochMilli(outMs), zone())
         val end = p.expectedEnd ?: return
         if (!p.workDay || p.dayOff != null || p.start == null || now >= end) return
+        // Net hours already complete: leaving now isn't "leaving during work", so there's nothing to classify.
+        val day = now.toLocalDate()
+        val ev = db.events(day.atStartOfDay(zone()).toInstant().toEpochMilli(), day.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli())
+        if (netWorkedSec(ev, outMs, day) >= netTargetSec(day)) return
         settings.pendingDutyOutMs = outMs
         val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         fun action(a: String, req: Int) = PendingIntent.getBroadcast(
