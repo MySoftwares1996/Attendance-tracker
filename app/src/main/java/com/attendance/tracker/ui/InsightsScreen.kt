@@ -153,11 +153,9 @@ fun InsightsScreen(onOpenSetup: (String) -> Unit) {
             Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = c.accent) }
         } else {
             // Take-home first (tap → Salary), then everything else as small tiles, two per row.
-            // Early in a month nothing is recorded yet: show the finished month (the pay you are about to receive).
-            val payMonth = if (d.thisMonth.hasAttendance) d.thisMonth else d.lastMonth
-            payMonth.payslipIfRecorded()?.let { p ->
+            d.thisMonth.payslip()?.let { p ->
                 SoftCard(onClick = { onOpenSetup("salary") }) {
-                    Text("${payMonth.month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM"))} take-home (estimate)",
+                    Text("${d.thisMonth.month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM"))} take-home (estimate)",
                         style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
                     Text("\u20B9 %,.0f".format(p.net), style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
                     Text("Salary \u20B9 %,.0f \u2212 deductions \u20B9 %,.0f \u00b7 tap for details".format(p.gross, p.totalDeductions),
