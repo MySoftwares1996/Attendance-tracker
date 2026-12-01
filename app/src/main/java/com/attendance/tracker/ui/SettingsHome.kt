@@ -296,11 +296,7 @@ internal fun SettingsHome(s: AppSettings, open: (Page) -> Unit) {
         Text("Danger zone", style = MaterialTheme.typography.titleSmall, color = c.danger)
         Text("Delete test records, or start the whole app over", style = MaterialTheme.typography.bodySmall, color = c.danger.copy(alpha = 0.8f))
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf("Delete entries", "Reset").forEach { label ->
-                Text(label, Modifier.weight(1f).clip(Soft.pillShape).background(c.danger).pressScale { open(Page.RESET) }.padding(vertical = 11.dp),
-                    textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge, color = Color.White)
-            }
-        }
+        Text("Delete entries or reset\u2026", Modifier.fillMaxWidth().clip(Soft.pillShape).background(c.danger).pressScale { open(Page.RESET) }.padding(vertical = 11.dp),
+            textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge, color = Color.White)
     }
 }

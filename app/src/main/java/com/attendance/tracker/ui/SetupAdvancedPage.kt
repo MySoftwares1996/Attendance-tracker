@@ -111,14 +111,6 @@ internal fun AdvancedStep(s: AppSettings) {
 
     StepTitle("Advanced", "You normally don't need to change these.")
     SoftCard {
-        CardHeader(rememberVectorPainter(Icons.Filled.Settings), "Appearance")
-        Spacer(Modifier.height(10.dp))
-        var tm by remember { mutableIntStateOf(AttendanceController.settings.themeMode) }
-        Choices(listOf("Phone" to 0, "Light" to 1, "Dark" to 2, "7PM\u20137AM" to 3), tm) { tm = it; AttendanceController.settings.themeMode = it }
-        Spacer(Modifier.height(6.dp))
-        Text("\u201c7PM\u20137AM\u201d switches to dark automatically in the evening.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-    }
-    SoftCard {
         CardHeader(rememberVectorPainter(Icons.Filled.Notifications), "Reminders & automation")
         Spacer(Modifier.height(6.dp))
         val st = AttendanceController.settings
@@ -164,54 +156,23 @@ internal fun AdvancedStep(s: AppSettings) {
         })
     }
     SoftCard {
-        CardHeader(rememberVectorPainter(Icons.Filled.Notifications), "Alerts")
+        CardHeader(rememberVectorPainter(Icons.Filled.Notifications), "Reminder times", "Switch each reminder on or off on the Settings page")
         Spacer(Modifier.height(6.dp))
         val st2 = AttendanceController.settings
-        // IN / OUT: off, silent, or with the chime (vibrate only while Do Not Disturb is on).
-        var punchMode by remember { mutableStateOf(if (!st2.punchAlertsOn) 0 else if (!st2.punchSound) 1 else 2) }
-        Text("IN / OUT alerts", style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
-        Spacer(Modifier.height(6.dp))
-        Choices(listOf("Off" to 0, "Silent" to 1, "Sound" to 2), punchMode) { v ->
-            punchMode = v; st2.punchAlertsOn = v > 0; st2.punchSound = v == 2
-        }
-        Text("Punches are always recorded. With sound, it vibrates only while Do Not Disturb is on (e.g. in a meeting).",
-            style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-        Spacer(Modifier.height(6.dp))
-        var m1 by remember { mutableStateOf(st2.morningCheckOn) }
-        var m2 by remember { mutableStateOf(st2.missedOutCheckOn) }
-        var m3 by remember { mutableStateOf(st2.remindWeekly) }
-        var m4 by remember { mutableStateOf(st2.remindMonthly) }
         var tMorning by remember { mutableStateOf(st2.morningCheckFromMin) }
         var tMissed by remember { mutableStateOf(st2.missedOutCheckFromMin) }
         var tWeekly by remember { mutableStateOf(st2.weeklyReportFromMin) }
         var tNoLunch by remember { mutableStateOf(st2.noLunchReminderFromMin) }
         var tDeduct by remember { mutableStateOf(st2.lunchDeductAtMin) }
-        SoftSwitchRow("Morning check (no IN by ${clock12Min(tMorning)})", null, m1) { m1 = it; st2.morningCheckOn = it }
-        TimeRow("Morning check starts", tMorning) { tMorning = it; st2.morningCheckFromMin = it }
-        SoftSwitchRow("Missed OUT yesterday", null, m2) { m2 = it; st2.missedOutCheckOn = it }
+        TimeRow("Morning check (no IN yet) from", tMorning) { tMorning = it; st2.morningCheckFromMin = it }
         TimeRow("Missed OUT check from", tMissed) { tMissed = it; st2.missedOutCheckFromMin = it }
-        SoftSwitchRow("Weekly report (Saturday)", null, m3) { m3 = it; st2.remindWeekly = it }
-        TimeRow("Weekly report from", tWeekly) { tWeekly = it; st2.weeklyReportFromMin = it }
+        TimeRow("Weekly report (Saturday) from", tWeekly) { tWeekly = it; st2.weeklyReportFromMin = it }
         TimeRow("\"No lunch yet\" reminder from", tNoLunch) { tNoLunch = it; st2.noLunchReminderFromMin = it }
         TimeRow("Unused lunch is deducted at", tDeduct) { tDeduct = it; st2.lunchDeductAtMin = it }
-        SoftSwitchRow("Monthly summary (1st)", null, m4) { m4 = it; st2.remindMonthly = it }
         Text("Reports with pay or permission details stay hidden on the lock screen until you unlock.",
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
     }
     MoreOptionsCard()
-    SoftCard {
-        CardHeader(painterResource(R.drawable.ic_shield), "IN / OUT detection")
-        Spacer(Modifier.height(10.dp))
-        // One simple choice instead of raw GPS numbers. Fake-GPS apps are always blocked.
-        val level = when { acc.confirmSamples <= 2 -> 0; acc.confirmSamples >= 4 -> 2; else -> 1 }
-        Choices(listOf("Faster" to 0, "Balanced" to 1, "Safer" to 2), level) { v ->
-            val (m, n) = when (v) { 0 -> 50f to 2; 2 -> 30f to 4; else -> 35f to 3 }
-            persist(ctx, current().copy(accuracy = current().accuracy.copy(maxAccuracyM = m, confirmSamples = n, rejectMock = true)))
-        }
-        Spacer(Modifier.height(6.dp))
-        Text("Balanced is recommended. Faster punches sooner at the gate; Safer waits for more GPS readings.",
-            style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-    }
 }
 
 /** Work locations, calendar sync, fingerprint lock, break nudges and travel rate. */
@@ -224,7 +185,6 @@ private fun MoreOptionsCard() {
     var siteName by remember { mutableStateOf("") }
     var cal by remember { mutableStateOf(st.calendarSync) }
     var lock by remember { mutableStateOf(st.appLock) }
-    var nudge by remember { mutableStateOf(st.breakNudge) }
     var rate by remember { mutableStateOf(if (st.kmRate > 0) "%.0f".format(st.kmRate) else "") }
     val calPerm = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
@@ -267,7 +227,6 @@ private fun MoreOptionsCard() {
             else { cal = v; st.calendarSync = v; if (v) com.attendance.tracker.service.CalendarSync.syncSoon(ctx) }
         }
         SoftSwitchRow("Fingerprint lock for Salary & Backup", null, lock) { lock = it; st.appLock = it }
-        SoftSwitchRow("Remind me to take a break every 2 hours", null, nudge) { nudge = it; st.breakNudge = it }
         Spacer(Modifier.height(6.dp))
         SoftField("Travel claim rate (\u20B9 per km, for On duty trips)", rate) { v ->
             rate = v.filter { it.isDigit() || it == '.' }; st.kmRate = rate.toFloatOrNull() ?: 0f
