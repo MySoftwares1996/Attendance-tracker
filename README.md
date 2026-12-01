@@ -54,7 +54,7 @@ The installed app updates itself. It checks for updates when opened and every 6 
    - use Google Play internal testing or Firebase App Distribution instead.
 3. **On the phone.** The first time you tap *Install update*, allow "Install unknown apps" for Attendance Tracker.
 
-**Release flow: automatic.** Every push to the default branch that passes the unit tests, builds, and is signed with the release key is published straight away as the latest GitHub Release. Phones then update over the air. To re-publish an older build, run *Actions → Build APK → Run workflow* with **promote_tag** = `v1.0.N`.
+**Release flow: automatic.** Every push to the default branch (or to a working branch named `ccr-*`) that passes the unit tests, builds, and is signed with the release key is published straight away as the latest GitHub Release. Phones then update over the air. To re-publish an older build, run *Actions → Build APK → Run workflow* with **promote_tag** = `v1.0.N`.
 
 `update.json` format:
 
