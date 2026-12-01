@@ -163,7 +163,7 @@ private fun liveDay(nowMs: Long, plan: DayPlan?, timeline: List<AttendanceEvent>
     val toGo = end?.let { Duration.between(now, it).seconds }?.takeIf { it > 0 && start != null }
     val cutoff = plan?.cutoff ?: now
     // Overtime = net beyond the target (stops growing once you've left).
-    val ot = if (end != null && now.isAfter(end)) (net - target).coerceAtLeast(0) else 0L
+    val ot = if (end != null && now.isAfter(end)) WorkedTime.overtimeSec(net, target) else 0L
     return LiveDay(now, worked, net, AttendanceController.netTargetSec(today), maxOf(lunch, allowance), lunch,
         segs, tot, progress, toGo, ot)
 }

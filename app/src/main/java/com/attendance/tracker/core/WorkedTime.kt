@@ -58,6 +58,12 @@ object WorkedTime {
     /** A break shorter than this (a 2-minute step outside, Lunch tapped twice) isn't treated as lunch taken. */
     const val MIN_REAL_BREAK_SEC = 10 * 60L
 
+    /**
+     * Overtime = net worked beyond the day's net target. The one definition used by Today, History,
+     * reports, pay, widgets and the notification.
+     */
+    fun overtimeSec(netSec: Long, targetSec: Long): Long = (netSec - targetSec).coerceAtLeast(0)
+
     /** Average over days that have any worked time; null if there are none. */
     fun averageSec(dailySec: List<Long>): Long? {
         val worked = dailySec.filter { it > 0 }

@@ -344,7 +344,7 @@ private fun DayCard(day: LocalDate, sum: com.attendance.tracker.DaySummary, even
     val lunch = breakSec   // declared lunch + outings you came back from
     val away = 0L
     val net = if (hasPunch) AttendanceController.netWorkedSec(events, close, day) else 0L
-    val overtime = (net - AttendanceController.netTargetSec(day)).coerceAtLeast(0).takeIf { hasPunch } ?: 0L
+    val overtime = com.attendance.tracker.core.WorkedTime.overtimeSec(net, AttendanceController.netTargetSec(day)).takeIf { hasPunch } ?: 0L
     SoftCard(onClick = { expanded = !expanded }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

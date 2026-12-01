@@ -48,8 +48,6 @@ class StatusResolverTest {
         assertEquals(WorkStatus.IN_OFFICE, status(at(19, 15), flex, Presence.INSIDE, at(10), 90 * 60))
         assertEquals(WorkStatus.OVERTIME, status(at(22, 45), flex, Presence.INSIDE, at(10), 90 * 60))
         assertEquals(WorkStatus.OUTSIDE_WORKING_HOURS, status(at(23, 1), flex, Presence.INSIDE, at(10), 90 * 60))
-        assertEquals(3 * 3600L + 15 * 60, DayPlanner.overtimeSec(plan(at(22, 45), flex, at(10), 90 * 60), at(22, 45)))
-        assertEquals(3 * 3600L + 30 * 60, DayPlanner.overtimeSec(plan(at(23, 30), flex, at(10), 90 * 60), at(23, 30)))
     }
 
     @Test fun dayOffBeatsEverything() {

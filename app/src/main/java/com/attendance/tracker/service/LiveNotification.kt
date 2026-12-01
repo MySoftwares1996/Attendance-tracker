@@ -80,11 +80,12 @@ object LiveNotification {
                 } else { text = "Logout time reached"; chip = "Done" }
             }
             WorkStatus.OVERTIME -> {
-                val ot = endMs?.let { (nowMs - it) / 1000 } ?: 0
+                // Same number as Today and History: net beyond the target (time spent outside isn't overtime).
+                val ot = com.attendance.tracker.core.WorkedTime.overtimeSec(net, target)
                 title = "Overtime · +${short(ot)}"
                 text = "Net ${short(net)} · logout was ${endMs?.let { clock(it) } ?: "—"}"
                 chip = "OT ${short(ot)}"
-                if (endMs != null) chronoWhen = endMs
+                chronoWhen = nowMs - ot * 1000
             }
             WorkStatus.ON_LUNCH, WorkStatus.LUNCH_EXCEEDED -> {
                 val left = sched.maxLunchMinutes * 60L - (plan?.lunchTakenSec ?: 0)

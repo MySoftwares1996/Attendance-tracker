@@ -64,11 +64,4 @@ object DayPlanner {
             firstIn = firstIn, lunchTakenSec = lunch, extraLunchSec = ex,
         )
     }
-
-    /** Seconds of overtime so far (time past the expected logout). */
-    fun overtimeSec(plan: DayPlan, now: LocalDateTime): Long {
-        val end = plan.expectedEnd ?: return 0
-        if (now <= end) return 0
-        return Duration.between(end, minOf(now, plan.cutoff)).seconds
-    }
 }

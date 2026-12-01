@@ -114,7 +114,7 @@ object MonthReports {
                 worked < required && workDay -> DayState.SHORT
                 else -> DayState.OK
             }
-            DayReport(date, firstIn, lastOut, worked, lunch, if (worked > 0) (worked - required).coerceAtLeast(0) else 0,
+            DayReport(date, firstIn, lastOut, worked, lunch, if (worked > 0) WorkedTime.overtimeSec(worked, required) else 0,
                 mark, state, punches, holiday, perm,
                 if (punches.isEmpty()) 0L else AttendanceController.presenceSec(ev, close).let { it.first + it.second })
         }
