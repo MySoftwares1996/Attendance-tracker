@@ -46,6 +46,15 @@ data class MonthReport(
     val halfDays: Int = 0,
     val permissionMin: Int = 0,
 ) {
+    /** True once the month has any attendance to pay on: worked days, leave, absence or half days. */
+    val hasAttendance: Boolean get() = presentDays > 0 || leaveDays > 0 || absentDays > 0 || halfDays > 0
+
+    /**
+     * The payslip only for a month that has attendance. A month with nothing recorded yet (e.g. the 1st)
+     * would otherwise show a full-pay figure that isn't based on any work.
+     */
+    fun payslipIfRecorded(): com.attendance.tracker.core.Payslip? = if (hasAttendance) payslip() else null
+
     /** This month's payslip with all earnings and deductions, or null when no salary is set. */
     fun payslip(): com.attendance.tracker.core.Payslip? {
         val r = rules()

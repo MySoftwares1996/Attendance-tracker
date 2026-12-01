@@ -314,7 +314,7 @@ private fun MonthSummary(r: MonthReport, onPdf: () -> Unit, onCsv: () -> Unit) {
         if (r.holidayDays > 0) InfoLine("Holidays", "${r.holidayDays}")
         if (r.absentDays > 0) InfoLine("Absent days", "${r.absentDays}", c.danger)
         if (r.permissionMin > 0) InfoLine("Permission used", fmtDuration(r.permissionMin * 60L))
-        r.payslip()?.let { p -> InfoLine("Take-home (estimate)", "\u20B9 %,.0f".format(p.net), c.success) }
+        r.payslipIfRecorded()?.let { p -> InfoLine("Take-home (estimate)", "\u20B9 %,.0f".format(p.net), c.success) }
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SoftButton("HR report (PDF)", onPdf, Modifier.weight(1f))
