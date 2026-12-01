@@ -215,7 +215,9 @@ object AttendanceController {
                         t.gateFromPath -> " via ${it.name} (from your path)"
                         else -> " via ${it.name}"
                     } } ?: ""
-                    val gapTxt = if (t.byCoarse) " \u00b7 GPS was weak: time of your last good reading in the office"
+                    val lateSec = (nowMs - t.atMs) / 1000
+                    val noticedTxt = if (lateSec >= 20) " \u00b7 noticed ${clock(nowMs).replace(" ", "\u00a0")} (+${if (lateSec >= 120) "${lateSec / 60} min" else "$lateSec s"})" else ""
+                    val gapTxt = noticedTxt + if (t.byCoarse) " \u00b7 GPS was weak: time of your last good reading in the office"
                     else if (t.bySustained) " \u00b7 confirmed by your position over several minutes"
                     else if (t.timedByPath && t.gate == null) " \u00b7 time estimated from your path"
                     else if (t.timedByPath) ""
@@ -371,7 +373,9 @@ object AttendanceController {
         // A pause is only a problem while tracking is meant to be active: not after the day is complete
         // (GPS rests on purpose then), and not on leave / holidays / weekly offs.
         val resting = _state.value.status == WorkStatus.DAY_COMPLETE || isRestDay(prev)
-        if (prev > 0 && nowMs - prev > HEARTBEAT_GAP_MS && !resting && (highAccuracyWanted(prev) || highAccuracyWanted(nowMs))) {
+        // Out and far from the office (e.g. asleep at home overnight): a pause there can't miss a punch, so it isn't a problem to report.
+        val farAway = _state.value.presence == Presence.OUTSIDE && (_state.value.edgeDistanceM ?: 0.0) > FAR_FROM_OFFICE_M
+        if (prev > 0 && nowMs - prev > HEARTBEAT_GAP_MS && !resting && !farAway && (highAccuracyWanted(prev) || highAccuracyWanted(nowMs))) {
             val f = { ms: Long -> LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), zone()).let { "%02d:%02d".format(it.hour, it.minute) } }
             // You turned phone location off during the gap: that's not the app being stopped.
             val locationOff = db.events(prev, nowMs + 1).any { it.type == EventType.TRACKING && it.detail.startsWith("Tracking blocked") }
@@ -390,6 +394,7 @@ object AttendanceController {
     }
 
     private const val GAP_NOTE_SEC = 10 * 60L
+    private const val FAR_FROM_OFFICE_M = 2_000.0
     /** A pause longer than this is logged (the deep-sleep guard wakes the app every ~5–9 min). */
     /** A lunch shorter than this (e.g. Lunch tapped twice by mistake) isn't treated as lunch taken. */
     private const val MIN_REAL_LUNCH_SEC = com.attendance.tracker.core.WorkedTime.MIN_REAL_BREAK_SEC

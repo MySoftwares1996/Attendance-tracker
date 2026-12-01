@@ -308,4 +308,20 @@ class PresenceEngineTest {
         assertTrue(r is PresenceEngine.Result.Rejected)
         assertEquals(Presence.INSIDE, e.presence)
     }
+
+    @Test fun exitIsTimedAtTheGateItselfNotWhereGpsErrorStillTouchesIt() {
+        // Gate on the boundary (north), radius 20 m, readings with ±25 m error walking away at ~1.2 m/s.
+        val g = Gate("n", "North Gate", office.lat + 100.0 / 111_195.0, office.lng, 20.0)
+        val o = OfficeConfig("HQ", office.lat, office.lng, 100.0, listOf(g))
+        fun north(m: Double, t: Long) = LocationSample(g.lat + m / 111_195.0, g.lng, 25f, t)
+        val e = PresenceEngine(Presence.INSIDE)
+        var tr: PresenceEngine.Transition? = null
+        listOf(0.0 to 0L, 12.0 to 10_000L, 24.0 to 20_000L, 36.0 to 30_000L, 48.0 to 40_000L).forEach { (m, t) ->
+            (e.process(north(m, t), o, cfg.copy(maxAccuracyM = 30f), t) as? PresenceEngine.Result.Accepted)?.transition?.let { tr = it }
+        }
+        assertEquals(Presence.OUTSIDE, tr?.to)
+        // Last reading whose centre was inside the gate's own 20 m radius: 12 m at 10 s (not 36 m at 30 s, which only
+        // "touched" the gate through the ±25 m error circle).
+        assertEquals(10_000L, tr!!.atMs)
+    }
 }

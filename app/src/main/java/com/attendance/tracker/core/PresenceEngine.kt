@@ -65,6 +65,10 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
     private var lastGate: Gate? = null
     private var lastGateMs = 0L
     private var gateVisitStartMs = 0L
+    /** Same, but only readings whose centre is inside the gate's own radius (no accuracy allowance): the true time at the gate. */
+    private var lastGateCoreMs = 0L
+    private var gateCoreVisitStartMs = 0L
+    private var lastCoreGateId: String? = null
     private var candidatePrevMs = 0L
     /** Readings just before and at the start of a possible crossing (to find the gate from the path). */
     private var candidatePrevSample: LocationSample? = null
@@ -155,6 +159,10 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         if (gate != null) {
             if (gate.id != lastGate?.id || s.timeMs - lastGateMs > GATE_VISIT_BREAK_MS) gateVisitStartMs = s.timeMs
             lastGate = gate; lastGateMs = s.timeMs
+            if (GeoMath.distanceM(s.lat, s.lng, gate.lat, gate.lng) <= gate.radiusM) {
+                if (gate.id != lastCoreGateId || s.timeMs - lastGateCoreMs > GATE_VISIT_BREAK_MS) gateCoreVisitStartMs = s.timeMs
+                lastCoreGateId = gate.id; lastGateCoreMs = s.timeMs
+            }
         }
 
         val d = GeoMath.distanceM(s.lat, s.lng, office.lat, office.lng)
@@ -216,13 +224,18 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
                     if (usedGate != null) {
                         if (zonePresence == Presence.INSIDE) {
                             // Arrived: the moment you first reached the gate.
-                            if (gateVisitStartMs <= candidateSinceMs && candidateSinceMs - gateVisitStartMs <= GATE_TIME_WINDOW_MS) {
-                                at = gateVisitStartMs; byGate = true
+                            // Prefer the moment you were really at the gate (its own radius) over the looser "seen near it".
+                            val arrive = gateCoreVisitStartMs.takeIf { it > 0 && lastCoreGateId == usedGate.id && it <= candidateSinceMs && candidateSinceMs - it <= GATE_TIME_WINDOW_MS }
+                                ?: gateVisitStartMs
+                            if (arrive <= candidateSinceMs && candidateSinceMs - arrive <= GATE_TIME_WINDOW_MS) {
+                                at = arrive; byGate = true
                             }
                         } else {
                             // Left: the last moment you were at the gate.
-                            if (lastGateMs <= candidateSinceMs && candidateSinceMs - lastGateMs <= GATE_TIME_WINDOW_MS) {
-                                at = lastGateMs; byGate = true
+                            val left = lastGateCoreMs.takeIf { it > 0 && lastCoreGateId == usedGate.id && it <= candidateSinceMs && candidateSinceMs - it <= GATE_TIME_WINDOW_MS }
+                                ?: lastGateMs
+                            if (left <= candidateSinceMs && candidateSinceMs - left <= GATE_TIME_WINDOW_MS) {
+                                at = left; byGate = true
                             }
                         }
                     }
