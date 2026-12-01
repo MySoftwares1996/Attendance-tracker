@@ -296,3 +296,22 @@ fun <T> rememberInBackground(vararg keys: Any?, block: () -> T): T? {
     }
     return state.value
 }
+
+/** Last result per key, kept for the life of the process so a screen can show it instantly next time it opens. */
+object BgCache {
+    val values = java.util.concurrent.ConcurrentHashMap<String, Any>()
+}
+
+/**
+ * Like [rememberInBackground] but starts from the last value computed under [cacheKey] (if any), so the
+ * content doesn't pop in (and shift the layout) every time the screen opens; it is replaced when the fresh value arrives.
+ */
+@Composable
+fun <T : Any> rememberCachedInBackground(cacheKey: String, vararg keys: Any?, block: () -> T?): T? {
+    @Suppress("UNCHECKED_CAST")
+    val state = androidx.compose.runtime.produceState<T?>(initialValue = BgCache.values[cacheKey] as T?, *keys) {
+        val fresh = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching(block).getOrNull() }
+        if (fresh != null) { BgCache.values[cacheKey] = fresh; value = fresh }
+    }
+    return state.value
+}

@@ -201,9 +201,9 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
     val plan = st.plan
     val live = liveDay(now, plan, st.today.timeline, dayDone = st.status == WorkStatus.DAY_COMPLETE)
     // 30 days of punches: read off the main thread so the screen never waits on the database.
-    val stats = rememberInBackground(st.today.punches.size, now / 60_000) { AttendanceController.workedStats(now) }
-    val usualArrival = rememberInBackground(LocalDate.now()) { AttendanceController.usualArrivalMin() }
-    val commute = rememberInBackground(st.today.punches.size, LocalDate.now()) { AttendanceController.commute(LocalDate.now()) }
+    val stats = rememberCachedInBackground("stats", st.today.punches.size, now / 60_000) { AttendanceController.workedStats(now) }
+    val usualArrival = rememberCachedInBackground("usualArrival", LocalDate.now()) { AttendanceController.usualArrivalMin() }
+    val commute = rememberCachedInBackground("commute-${LocalDate.now()}", st.today.punches.size, LocalDate.now()) { AttendanceController.commute(LocalDate.now()) }
 
     var markOpen by remember { mutableStateOf(false) }
     var punchOpen by remember { mutableStateOf(false) }
@@ -681,7 +681,7 @@ private fun LiveAnalysis(
         val weekTarget = week.count { it.first.dayOfWeek in workDays } * stats.targetSec
         if (weekTarget > 0) tiles += Tile("\uD83D\uDCC8", "This week", fmtDuration(weekWorked),
             "of ${fmtDuration(weekTarget)} \u00b7 ${weekWorked * 100 / weekTarget}%", c.accent)
-        val balance = rememberInBackground(LocalDate.now(), st.today.punches.size) { AttendanceController.weekBalanceSec() } ?: 0L
+        val balance = rememberCachedInBackground("weekBalance", LocalDate.now(), st.today.punches.size) { AttendanceController.weekBalanceSec() } ?: 0L
         if (kotlin.math.abs(balance) >= 60) {
             val end = plan?.expectedEnd
             tiles += if (balance > 0) Tile("\u2696", "Week balance", "+${fmtDuration(balance)}",
@@ -947,7 +947,7 @@ private fun LeaveByDialog(onDismiss: () -> Unit) {
     val net = AttendanceController.projectedNetAt(atMs)
     val target = AttendanceController.netTargetSec(today)
     val short = (target - net).coerceAtLeast(0)
-    val balance = rememberInBackground(Unit) { AttendanceController.weekBalanceSec() } ?: 0L
+    val balance = rememberCachedInBackground("weekBalance", Unit) { AttendanceController.weekBalanceSec() } ?: 0L
     val permLeft = AttendanceController.permissionLeftMin(today) - AttendanceController.permissionMin(today)
     val needMin = (((short + 59) / 60 + 29) / 30 * 30).toInt()
     fun clk(m: Int) = "%d:%02d %s".format(if ((m / 60) % 12 == 0) 12 else (m / 60) % 12, m % 60, if (m < 720) "AM" else "PM")
@@ -1003,7 +1003,7 @@ private fun LeaveNowCard(st: com.attendance.tracker.LiveState, plan: DayPlan?, l
     val minsLeft = (endMs - nowMs) / 60_000
     if (minsLeft !in 0..30) return
     val today = LocalDate.now()
-    val balance = rememberInBackground(today, st.today.punches.size) { AttendanceController.weekBalanceSec() } ?: 0L
+    val balance = rememberCachedInBackground("weekBalance", today, st.today.punches.size) { AttendanceController.weekBalanceSec() } ?: 0L
     val permLeft = AttendanceController.permissionLeftMin(today) - AttendanceController.permissionMin(today)
     val short = (live.netTargetSec - live.netSec).coerceAtLeast(0)
     val needMin = (((short + 59) / 60 + 29) / 30 * 30).toInt()

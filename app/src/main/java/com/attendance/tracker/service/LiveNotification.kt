@@ -173,6 +173,14 @@ object LiveNotification {
                     .setAction(com.attendance.tracker.EarlyLeaveReceiver.USE_PERMISSION).putExtra(com.attendance.tracker.EarlyLeaveReceiver.EXTRA_MIN, need),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build())
         }
+        // The counter's base is derived from the clock each time and can wobble by a second. Keep the previous base unless
+        // it really moved (5 s+), so the same notification isn't re-posted over and over (that is what makes it blink).
+        chronoWhen = chronoWhen?.let { w ->
+            val prev = lastChronoBase
+            val kept = if (prev != null && kotlin.math.abs(w - prev) < CHRONO_SNAP_MS) prev else w
+            lastChronoBase = kept
+            kept
+        } ?: run { lastChronoBase = null; null }
         if (chronoWhen != null) {
             b.setShowWhen(true).setWhen(chronoWhen).setUsesChronometer(true).setChronometerCountDown(countDown)
         } else b.setShowWhen(false)
@@ -194,13 +202,15 @@ object LiveNotification {
         }
         // What the person actually sees; re-posting an identical notification makes the shade blink.
         lastBuiltSig = listOf(title, text, chip, showPill, progress, st.lunch.active, st.status,
-            chronoWhen?.let { it / 10_000 }, countDown, st.today.punches.size, styled,
+            chronoWhen, countDown, st.today.punches.size, styled,
             if (startMs != null) (nowMs - startMs) / 60_000 else null).joinToString("|")
         return b.build()
     }
 
     /** Signature of the last notification built (see [build]). */
     @Volatile var lastBuiltSig: String = ""
+    @Volatile private var lastChronoBase: Long? = null
+    private const val CHRONO_SNAP_MS = 5_000L
 
     /** Whether Android lets this app show Live Updates (Android 16+); null on older versions. */
     fun liveUpdatesAllowed(ctx: Context): Boolean? {
