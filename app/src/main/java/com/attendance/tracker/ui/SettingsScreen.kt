@@ -213,7 +213,7 @@ fun SettingsScreen() {
                     BackRow { page = Page.SUMMARY }
                 }
                 when (p) {
-                    Page.SUMMARY -> Summary(settings) { page = it }
+                    Page.SUMMARY -> SettingsHome(settings) { page = it }
                     Page.OFFICE, Page.GATES -> Unit
                     Page.HOURS -> HoursStep(settings)
                     Page.LUNCH -> LunchStep(settings)
@@ -322,104 +322,6 @@ internal fun StepTitle(title: String, subtitle: String) {
 }
 
 // ───────────────────────────── summary ─────────────────────────────
-
-@Composable
-internal fun Summary(s: AppSettings, open: (Page) -> Unit) {
-    val c = Soft.colors
-    Column(Modifier.padding(start = 4.dp, top = 4.dp)) {
-        Text("Setup", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
-        Text("Tap anything to change it. Changes save automatically.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-    }
-    // Auto-punch readiness: one score, and one tap to the health check that fixes the weakest item.
-    val ctxR = LocalContext.current
-    val readiness = rememberInBackground(Unit) { kotlinx.coroutines.runBlocking { com.attendance.tracker.health.HealthCheck.run(ctxR) } }
-    readiness?.let { h ->
-        val col = when { h.score >= 90 -> c.success; h.score >= 70 -> c.warning; else -> c.danger }
-        val worst = h.checks.firstOrNull { it.level == com.attendance.tracker.health.Level.FAIL }
-            ?: h.checks.firstOrNull { it.level == com.attendance.tracker.health.Level.WARN }
-        SoftCard(onClick = { open(Page.CHECK) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${h.score}", style = MaterialTheme.typography.headlineMedium, color = col)
-                Text("/100", Modifier.padding(start = 2.dp, end = 12.dp), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-                Column(Modifier.weight(1f)) {
-                    Text("Auto-punch readiness", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                    Text(worst?.let { "Fix: ${it.title}" } ?: "Everything auto-punch needs is in place \u2713",
-                        style = MaterialTheme.typography.bodySmall, color = if (worst == null) c.success else c.warning, maxLines = 2)
-                }
-                if (worst != null) Text("Fix", style = MaterialTheme.typography.labelLarge, color = c.accent)
-            }
-        }
-    }
-    val o = s.office
-    val sc = s.schedule
-    val ctxH = LocalContext.current
-    var health by remember { mutableStateOf<com.attendance.tracker.health.HealthReport?>(null) }
-    LaunchedEffect(Unit) { health = runCatching { com.attendance.tracker.health.HealthCheck.run(ctxH) }.getOrNull() }
-    SoftCard(padding = 8.dp) {
-        val h = health
-        SummaryRow(painterResource(R.drawable.ic_shield), "Auto-punch health",
-            h?.let { if (it.problems == 0) "${it.score}/100 \u00b7 all good" else "${it.score}/100 \u00b7 ${it.problems} to fix" } ?: "Checking\u2026",
-            (h?.score ?: 100) >= 85) { open(Page.CHECK) }
-    }
-    SoftCard(padding = 8.dp) {
-        SummaryRow(painterResource(R.drawable.ic_gate), "Office",
-            o?.let { if (it.hasPolygon) "${it.name} · area drawn on map" else "${it.name} · ${sizeLabel(it.radiusM)} circle — tap to draw exact area" }
-                ?: "Not set", o?.hasPolygon == true) { open(Page.OFFICE) }
-        Divider()
-        SummaryRow(painterResource(R.drawable.ic_target), "Gates",
-            o?.gates?.takeIf { it.isNotEmpty() }?.joinToString { it.name } ?: "None added", !o?.gates.isNullOrEmpty()) { open(Page.GATES) }
-        Divider()
-        SummaryRow(painterResource(R.drawable.ic_clock), "Work hours",
-            "${hoursLabel(sc.netMinutes).removeSuffix(" per day")} net + ${sc.maxLunchMinutes}m lunch · ${daysLabel(sc.workDays)}", true) { open(Page.HOURS) }
-        Divider()
-        SummaryRow(painterResource(R.drawable.ic_lunch), "Lunch", "${sc.maxLunchMinutes} min per day", true) { open(Page.LUNCH) }
-        Divider()
-        val stg = AttendanceController.settings
-        val nextHol = remember { com.attendance.tracker.data.Holidays.upcoming(days = 120).firstOrNull() }
-        SummaryRow(rememberVectorPainter(Icons.Filled.DateRange), "Holidays",
-            nextHol?.let { "Next: ${it.second} \u00b7 ${it.first.dayOfMonth} ${it.first.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault())}" }
-                ?: "Add your company's holiday list", true) { open(Page.HOLIDAYS) }
-        Divider()
-        SummaryRow(rememberVectorPainter(Icons.Filled.Home), "Home (commute)",
-            if (stg.hasHome) "Set \u00b7 commute is measured" else "Optional \u00b7 measure travel time", stg.hasHome) { open(Page.HOME) }
-        Divider()
-        SummaryRow(painterResource(R.drawable.ic_rupee), "Salary & deductions",
-            stg.salaryRules.let { r -> if (r.monthlyGross > 0) "\u20B9 %,.0f / month \u00b7 opens the Salary tab".format(r.monthlyGross) else "Optional \u00b7 opens the Salary tab" },
-            stg.salaryRules.monthlyGross > 0) { UiChrome.requestTab = 4 }
-    }
-    SoftCard(padding = 8.dp) {
-        SummaryRow(painterResource(R.drawable.ic_system_update), "App updates", "Version ${UpdateManager.currentVersionName}", true) { open(Page.UPDATES) }
-        Divider()
-        val ctxS = LocalContext.current
-        val last = com.attendance.tracker.backup.BackupManager.lastBackupMs(ctxS)
-        SummaryRow(painterResource(R.drawable.ic_shield), "Backup",
-            if (last > 0) "Last backup ${fmtTime(last)} \u00b7 ${java.time.Instant.ofEpochMilli(last).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}"
-            else "Save to Google Drive \u00b7 restore on a new phone",
-            last > 0) { open(Page.BACKUP) }
-        Divider()
-        SummaryRow(rememberVectorPainter(Icons.Filled.Settings), "Advanced", "Reminders, alerts, appearance, accuracy", true) { open(Page.ADVANCED) }
-    }
-    SoftCard(padding = 8.dp) {
-        SummaryRow(rememberVectorPainter(Icons.Filled.Delete), "Reset", "Delete test records or start over", true) { open(Page.RESET) }
-    }
-}
-
-@Composable
-internal fun SummaryRow(icon: Painter, title: String, value: String, ok: Boolean, onClick: () -> Unit) {
-    val c = Soft.colors
-    Row(
-        Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale(onClick).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconBubble(icon, if (ok) c.accent else c.warning, if (ok) c.accentSoft else c.warningSoft, size = 40.dp)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-            Text(value, style = MaterialTheme.typography.bodySmall, color = if (ok) c.textSecondary else c.warning, maxLines = 2)
-        }
-        Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight), null, tint = c.textSecondary)
-    }
-}
 
 @Composable
 internal fun Divider() = Box(Modifier.padding(start = 66.dp).fillMaxWidth().height(1.dp).background(Soft.colors.hairline))

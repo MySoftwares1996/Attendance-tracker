@@ -246,7 +246,7 @@ private fun SoftNavBar(selected: Int, onSelect: (Int) -> Unit, modifier: Modifie
         NavItem(rememberVectorPainter(Icons.Filled.DateRange), "History", selected == 1, Modifier.weight(if (selected == 1) 2f else 1f)) { onSelect(1) }
         NavItem(rememberVectorPainter(Icons.Filled.Star), "Insights", selected == 3, Modifier.weight(if (selected == 3) 2f else 1f)) { onSelect(3) }
         NavItem(androidx.compose.ui.res.painterResource(com.attendance.tracker.R.drawable.ic_rupee), "Salary", selected == 4, Modifier.weight(if (selected == 4) 2f else 1f)) { onSelect(4) }
-        NavItem(rememberVectorPainter(Icons.Filled.Settings), "Setup", selected == 2, Modifier.weight(if (selected == 2) 2f else 1f)) { onSelect(2) }
+        NavItem(rememberVectorPainter(Icons.Filled.Settings), "Settings", selected == 2, Modifier.weight(if (selected == 2) 2f else 1f)) { onSelect(2) }
     }
 }
 
