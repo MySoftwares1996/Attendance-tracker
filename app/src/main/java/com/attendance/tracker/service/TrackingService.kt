@@ -31,6 +31,7 @@ import com.attendance.tracker.ui.MainActivity
 import com.attendance.tracker.update.UpdateManager
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.Granularity
+import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -90,6 +91,27 @@ class TrackingService : LifecycleService() {
         }
     }
 
+    /** Same updates, delivered by the system to [LocationUpdateReceiver]; survives the phone killing this service. */
+    private fun updatesIntent(): PendingIntent = PendingIntent.getBroadcast(
+        this, 78, Intent(this, LocationUpdateReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0))
+
+    private var lastCatchUpMs = 0L
+
+    /** Asks for one fresh, precise reading now (after a restart, a geofence wake or a long silence). */
+    @SuppressLint("MissingPermission")
+    private fun catchUpFix() {
+        lastCatchUpMs = System.currentTimeMillis()
+        try {
+            fused.getCurrentLocation(
+                CurrentLocationRequest.Builder().setPriority(Priority.PRIORITY_HIGH_ACCURACY)
+                    .setMaxUpdateAgeMillis(20_000).setDurationMillis(25_000).build(), null
+            ).addOnSuccessListener { loc ->
+                if (loc != null) lifecycleScope.launch(worker) { AttendanceController.onLocation(loc.toSample()) }
+            }
+        } catch (_: SecurityException) { }
+    }
+
     private val providerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = watchdog()
     }
@@ -134,6 +156,7 @@ class TrackingService : LifecycleService() {
         KeepAlive.schedule(this)
         WatchdogWorker.schedule(this)
         applyMode(force = true)
+        catchUpFix()
         if (ticker?.isActive != true) {
             ticker = lifecycleScope.launch {
                 while (isActive) {
@@ -143,6 +166,10 @@ class TrackingService : LifecycleService() {
                         AttendanceController.tick(now)
                     }
                     watchdog()
+                    // Inside but no reading for a few minutes (phone asleep, weak signal): ask for a fresh one.
+                    val live = AttendanceController.state.value
+                    if (live.presence == com.attendance.tracker.core.Presence.INSIDE &&
+                        now - (live.lastAcceptedMs ?: 0L) > 3 * 60_000L && now - lastCatchUpMs > 3 * 60_000L) catchUpFix()
                     applyMode(force = false)
                     updateNotification()
                     runCatching { UpdateManager.checkIfDue(applicationContext) }
@@ -186,10 +213,13 @@ class TrackingService : LifecycleService() {
         if (!force && m == mode) return
         mode = m
         fused.removeLocationUpdates(callback)
+        fused.removeLocationUpdates(updatesIntent())
         val b = LocationRequest.Builder(m.priority, m.intervalMs).setMinUpdateIntervalMillis(m.minMs)
         if (m != Mode.LOW_POWER && m != Mode.SLEEP) b.setGranularity(Granularity.GRANULARITY_FINE).setWaitForAccurateLocation(true)
         try {
-            fused.requestLocationUpdates(b.build(), callback, Looper.getMainLooper())
+            val request = b.build()
+            fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
+            fused.requestLocationUpdates(request, updatesIntent())
         } catch (_: SecurityException) {
             watchdog()
         }
@@ -231,6 +261,7 @@ class TrackingService : LifecycleService() {
 
     private fun stopTracking() {
         fused.removeLocationUpdates(callback)
+        fused.removeLocationUpdates(updatesIntent())
         ticker?.cancel()
         AttendanceController.pauseAccounting()
         if (AttendanceController.settings.trackingEnabled) {

@@ -279,4 +279,33 @@ class PresenceEngineTest {
         assertEquals(Presence.OUTSIDE, tr?.to)
         assertEquals(t, tr!!.atMs)                      // not 9 hours earlier
     }
+
+    @Test fun oneGoodReadingFarOutsidePunchesOutAtOnce() {
+        // The phone froze the app: last reading inside, then a single accurate fix 3 km away 40 minutes later.
+        val e = PresenceEngine(Presence.INSIDE)
+        e.process(at(0.0, 10f, 0L), office, cfg, 0L)
+        val t = 40 * 60_000L
+        val tr = (e.process(at(3_000.0, 10f, t), office, cfg, t) as PresenceEngine.Result.Accepted).transition
+        assertEquals(Presence.OUTSIDE, tr?.to)
+        assertEquals(Presence.OUTSIDE, e.presence)
+        // Timed from the travel time to get that far (about 8 min at 22 km/h), not 40 minutes back and not "now".
+        assertTrue(tr!!.atMs in (t - 520_000)..(t - 450_000))
+    }
+
+    @Test fun oneReadingJustOutsideStillNeedsConfirmation() {
+        val e = PresenceEngine(Presence.INSIDE)
+        e.process(at(0.0, 10f, 0L), office, cfg, 0L)
+        val r = e.process(at(260.0, 8f, 10_000L), office, cfg, 10_000L) as PresenceEngine.Result.Accepted
+        assertNull(r.transition)                      // 160 m beyond the edge: not "far", jitter can't be ruled out
+        assertEquals(Presence.INSIDE, e.presence)
+    }
+
+    @Test fun aFarReadingThatIsAnImpossibleJumpIsStillRejected() {
+        val e = PresenceEngine(Presence.INSIDE)
+        e.process(at(0.0, 5f, 0L), office, cfg, 0L)
+        // 5 km away one second later with good accuracy: a GPS glitch, not an exit.
+        val r = e.process(at(5_000.0, 5f, 1_000L), office, cfg, 1_000L)
+        assertTrue(r is PresenceEngine.Result.Rejected)
+        assertEquals(Presence.INSIDE, e.presence)
+    }
 }

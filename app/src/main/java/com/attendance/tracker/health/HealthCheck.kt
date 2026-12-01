@@ -131,7 +131,7 @@ object HealthCheck {
         c += when {
             gaps == 0 -> Check("Last 7 days", "No tracking gaps", Level.OK)
             settingsFine -> Check("Last 7 days",
-                "$gaps pause${if (gaps > 1) "s" else ""} ($whenTxt). Battery and autostart are set correctly, so this was the phone's own power saving — nothing to fix. Punches made after a pause are marked approximate.",
+                "$gaps pause${if (gaps > 1) "s" else ""} ($whenTxt). Battery and autostart are set correctly, but the phone still paused the app. Tracking now also wakes itself through the system, and a punch found after a pause is marked approximate.",
                 Level.TIP, Fix.ACK_GAPS)
             else -> gapProblem(gaps, whenTxt, p)
         }

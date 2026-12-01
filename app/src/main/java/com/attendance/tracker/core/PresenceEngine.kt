@@ -165,6 +165,19 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
             edge - s.accuracyM > 0 -> Zone.OUTSIDE
             else -> Zone.AMBIGUOUS
         }
+        // A good reading well outside the boundary while you're marked inside is a real exit — no need to wait for
+        // more readings (after the phone froze the app you may only get one or two fixes, already far away).
+        // Timed from the last reading inside plus the time it takes to travel that far, never before that reading.
+        if (presence == Presence.INSIDE && edge - s.accuracyM >= FAR_OUT_M) {
+            val travelMs = (edge / TRAVEL_MPS * 1000).toLong()
+            val lastInside = prevSample?.takeIf { office.edgeDistanceM(it.lat, it.lng) <= 0 }?.timeMs
+            val at = maxOf(lastInside ?: Long.MIN_VALUE, s.timeMs - travelMs).coerceAtMost(s.timeMs)
+            val t = Transition(presence, Presence.OUTSIDE, at, null, ((s.timeMs - at) / 1000).coerceAtLeast(0))
+            presence = Presence.OUTSIDE
+            candidate = null; candidateCount = 0; lastGate = null
+            sustainDir = null; sustainCount = 0; coarseFarCount = 0
+            return Result.Accepted(Zone.OUTSIDE, d, edge, gate, t)
+        }
         // Walked through a gate just now: strong evidence of a real crossing.
         val viaGate = lastGate != null && s.timeMs - lastGateMs <= GATE_FAST_MS
         // Leaving without passing a gate needs a clear reading: ±20 m or better, or well outside
@@ -288,6 +301,10 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         const val COARSE_MARGIN_M = 300.0
         /** …or at once when it's this far away. */
         const val COARSE_FAR_M = 1_500.0
+        /** An accurate reading whose whole circle is at least this far outside punches OUT at once. */
+        const val FAR_OUT_M = 300.0
+        /** Assumed speed when estimating when you crossed the boundary from a far-away reading (m/s, ~22 km/h). */
+        const val TRAVEL_MPS = 6.0
         /** The OUT is timed at the last good reading only if that was at most this long before the first coarse one. */
         const val COARSE_BACKDATE_MAX_MS = 90 * 60_000L
         /** Sustained OUT: centre outside on this many readings spanning at least this long. */

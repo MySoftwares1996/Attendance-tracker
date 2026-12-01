@@ -89,6 +89,10 @@
             android:foregroundServiceType="location" />
 
         <receiver
+            android:name=".service.LocationUpdateReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".service.BootReceiver"
             android:exported="true">
             <intent-filter>

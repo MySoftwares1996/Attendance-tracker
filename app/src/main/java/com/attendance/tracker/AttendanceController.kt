@@ -177,8 +177,13 @@ object AttendanceController {
     internal fun zone(): ZoneId = ZoneId.systemDefault()
     private fun dayKey(ms: Long): String = Instant.ofEpochMilli(ms).atZone(zone()).toLocalDate().toString()
 
+    private var lastSampleMs = 0L
+
     @Synchronized
     fun onLocation(sample: LocationSample, nowMs: Long = System.currentTimeMillis()) {
+        // The same fix can arrive by more than one path (live callback, system delivery, geofence): use it once, in order.
+        if (sample.timeMs in 1..lastSampleMs) return
+        if (sample.timeMs > 0) lastSampleMs = sample.timeMs
         val s = settings.settings.value
         trackHome(sample)
         val res = engine.process(sample, s.office, s.accuracy, nowMs)
@@ -1318,14 +1323,10 @@ object AttendanceController {
             val worked = netWorkedSec(ev, atMs, day)
             "Net worked ${worked / 3600}h ${(worked % 3600) / 60}m today"
         }
-        // Do Not Disturb on (meeting): vibrate only. Otherwise the IN / OUT chime unless sound is off.
-        val dnd = nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
-        val channel = when {
-            !settings.punchSound -> AttendanceApp.CHANNEL_PUNCH_SILENT
-            dnd -> AttendanceApp.CHANNEL_PUNCH_VIBRATE
-            isIn -> AttendanceApp.CHANNEL_PUNCH_IN
-            else -> AttendanceApp.CHANNEL_PUNCH_OUT
-        }
+        // With sound on, every IN / OUT plays the chime at full volume itself (PunchSound) and the notification only
+        // vibrates, so it is never quiet and never doubled. With sound off the notification is silent.
+        val channel = if (settings.punchSound) AttendanceApp.CHANNEL_PUNCH_VIBRATE else AttendanceApp.CHANNEL_PUNCH_SILENT
+        if (settings.punchSound) com.attendance.tracker.service.PunchSound.play(app, isIn)
         val pi = PendingIntent.getActivity(app, 5, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val undo = PendingIntent.getBroadcast(app, if (isIn) 91 else 92,
             Intent(app, AlertActionReceiver::class.java).setAction(AlertActionReceiver.UNDO)
