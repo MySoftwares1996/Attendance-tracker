@@ -96,7 +96,7 @@ import java.time.DayOfWeek
 import java.util.Locale
 import java.util.UUID
 
-internal enum class Page { SUMMARY, OFFICE, GATES, HOURS, LUNCH, UPDATES, ADVANCED, BACKUP, CHECK, RESET, HOLIDAYS, HOME }
+internal enum class Page { SUMMARY, OFFICE, GATES, HOURS, LUNCH, UPDATES, ADVANCED, BACKUP, CHECK, RESET, HOLIDAYS, HOME, CAT_PUNCH, CAT_WORK, CAT_NOTIFY, CAT_APP, CAT_DATA }
 
 internal val WIZARD = listOf(Page.OFFICE, Page.GATES, Page.HOURS, Page.LUNCH)
 
@@ -125,6 +125,10 @@ fun SettingsScreen() {
     // First run (no office yet) → guided wizard. Afterwards → simple summary.
     var wizardStep by rememberSaveable { mutableIntStateOf(if (settings.office == null) 0 else -1) }
     var page by rememberSaveable { mutableStateOf(Page.SUMMARY) }
+    // Where Back goes: the category you opened a page from (or the Settings home).
+    var cameFrom by rememberSaveable { mutableStateOf(Page.SUMMARY) }
+    fun go(target: Page) { cameFrom = if (target == Page.SUMMARY) Page.SUMMARY else page; page = target }
+    fun goBack() { page = cameFrom; cameFrom = Page.SUMMARY }
     var capture by remember { mutableStateOf<CaptureUi?>(null) }
 
     fun doCapture(label: String, onDone: (Double, Double, Float) -> Unit) {
@@ -143,7 +147,7 @@ fun SettingsScreen() {
     val inWizard = wizardStep >= 0
     val shown = if (inWizard) WIZARD[wizardStep] else page
     BackHandler(enabled = (inWizard && wizardStep > 0) || (!inWizard && page != Page.SUMMARY)) {
-        if (inWizard) { wizardStep-- } else { page = Page.SUMMARY }
+        if (inWizard) { wizardStep-- } else { goBack() }
     }
 
     // A location shared from Google Maps: ask what it is for, then open that page.
@@ -196,8 +200,8 @@ fun SettingsScreen() {
             if (p == Page.OFFICE || p == Page.GATES) {
                 val stepLabel = if (inWizard) "Step ${wizardStep + 1} of ${WIZARD.size}" else null
                 val showBack = !inWizard || wizardStep > 0
-                val back: () -> Unit = { if (inWizard) { if (wizardStep > 0) wizardStep-- } else { page = Page.SUMMARY } }
-                val next: () -> Unit = { if (inWizard) { wizardStep++ } else { page = Page.SUMMARY } }
+                val back: () -> Unit = { if (inWizard) { if (wizardStep > 0) wizardStep-- } else { goBack() } }
+                val next: () -> Unit = { if (inWizard) { wizardStep++ } else { goBack() } }
                 if (p == Page.OFFICE) OfficeStep(settings, inWizard, stepLabel, showBack, back, next)
                 else GatesStep(settings, capture != null, ::doCapture, inWizard, stepLabel, showBack, back, next)
                 return@AnimatedContent
@@ -210,16 +214,21 @@ fun SettingsScreen() {
                 if (inWizard) {
                     WizardHeader(wizardStep, WIZARD.size)
                 } else if (p != Page.SUMMARY) {
-                    BackRow { page = Page.SUMMARY }
+                    BackRow { goBack() }
                 }
                 when (p) {
-                    Page.SUMMARY -> SettingsHome(settings) { page = it }
+                    Page.SUMMARY -> SettingsHome(settings) { go(it) }
+                    Page.CAT_PUNCH -> PunchCategory(settings) { go(it) }
+                    Page.CAT_WORK -> WorkCategory(settings) { go(it) }
+                    Page.CAT_NOTIFY -> NotifyCategory { go(it) }
+                    Page.CAT_APP -> AppCategory { go(it) }
+                    Page.CAT_DATA -> DataCategory { go(it) }
                     Page.OFFICE, Page.GATES -> Unit
                     Page.HOURS -> HoursStep(settings)
                     Page.LUNCH -> LunchStep(settings)
                     Page.UPDATES -> SoftCard { UpdateControls() }
                     Page.ADVANCED -> AdvancedStep(settings)
-                    Page.CHECK -> HealthStep { page = it }
+                    Page.CHECK -> HealthStep { go(it) }
                     Page.RESET -> ResetStep(onWholeReset = { wizardStep = 0; page = Page.SUMMARY })
                     Page.HOLIDAYS -> HolidaysStep()
                     Page.HOME -> HomeStep()
@@ -307,7 +316,7 @@ internal fun BackRow(onBack: () -> Unit) {
     ) {
         Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.ArrowBack), null, tint = c.accent, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
-        Text("Setup", style = MaterialTheme.typography.labelLarge, color = c.accent)
+        Text("Back", style = MaterialTheme.typography.labelLarge, color = c.accent)
     }
 }
 

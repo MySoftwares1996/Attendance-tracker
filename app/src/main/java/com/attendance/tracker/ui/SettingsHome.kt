@@ -1,6 +1,5 @@
 package com.attendance.tracker.ui
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -14,25 +13,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,11 +44,11 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.attendance.tracker.AttendanceController
 import com.attendance.tracker.R
-import com.attendance.tracker.core.AccuracyConfig
 import com.attendance.tracker.data.AppSettings
 import com.attendance.tracker.health.HealthCheck
 import com.attendance.tracker.health.HealthReport
@@ -63,8 +57,8 @@ import com.attendance.tracker.update.UpdateState
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-// The Settings home page: grouped cards under small section labels; every row is a coloured icon tile,
-// a title with a one-line state, and on the right a chevron, a switch or a few quick choices.
+// Settings: a short home (search, one status line, five categories). Each category is its own short page with
+// one clear control per row; the choices sit full-width under their title instead of squeezed beside it.
 
 private val TileGrey = Color(0xFF7A7F8C)
 private val TilePurple = Color(0xFF6A4FE8)
@@ -75,7 +69,7 @@ private val TileRed = Color(0xFFE0452B)
 private val TileTeal = Color(0xFF0E8C8C)
 
 @Composable
-internal fun IconTile(icon: Painter, color: Color, size: androidx.compose.ui.unit.Dp = 38.dp) {
+internal fun IconTile(icon: Painter, color: Color, size: Dp = 38.dp) {
     Box(Modifier.size(size).clip(RoundedCornerShape(11.dp)).background(color), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = Color.White, modifier = Modifier.size(size * 0.53f))
     }
@@ -83,7 +77,7 @@ internal fun IconTile(icon: Painter, color: Color, size: androidx.compose.ui.uni
 
 @Composable
 internal fun SettingsSection(title: String) {
-    Text(title.uppercase(Locale.getDefault()), Modifier.padding(start = 8.dp, top = 10.dp),
+    Text(title.uppercase(Locale.getDefault()), Modifier.padding(start = 8.dp, top = 12.dp),
         style = MaterialTheme.typography.labelMedium, color = Soft.colors.textSecondary)
 }
 
@@ -128,29 +122,60 @@ internal fun <T> Segmented(options: List<Pair<String, T>>, selected: T, onSelect
     }
 }
 
-/** A square-ish card for one setting page: icon, name and its current state. */
+
+/** A tappable row that opens something: icon, title, one line of state, and a chevron. */
 @Composable
-private fun SettingTile(icon: Painter, color: Color, title: String, sub: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun NavRow(icon: Painter, tile: Color, title: String, subtitle: String? = null, value: String? = null,
+                    valueColor: Color = Soft.colors.textSecondary, titleColor: Color = Soft.colors.textPrimary, onClick: () -> Unit) {
     val c = Soft.colors
-    Column(modifier.clip(RoundedCornerShape(20.dp)).background(c.card).pressScale(onClick).padding(14.dp)) {
-        IconTile(icon, color, 42.dp)
-        Spacer(Modifier.height(10.dp))
-        Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, maxLines = 1)
-        Text(sub, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 2)
+    Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale(onClick).padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        IconTile(icon, tile, 42.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 2)
+        }
+        if (value != null) { Text(value, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, color = valueColor) }
+        Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight), null, tint = c.textSecondary)
     }
 }
 
-/** A pill you tap to switch on (green with a tick) or off. */
+/** A setting with a few choices: title and hint on top, the choices full width below. */
 @Composable
-private fun ToggleChip(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ChoiceBlock(title: String, hint: String? = null, content: @Composable () -> Unit) {
     val c = Soft.colors
-    Text((if (checked) "\u2713  " else "") + label,
-        Modifier.clip(Soft.pillShape).background(if (checked) c.success else c.cardMuted).pressScale { onChange(!checked) }
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        style = MaterialTheme.typography.labelLarge, color = if (checked) Color.White else c.textPrimary)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+        if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        Spacer(Modifier.height(10.dp))
+        content()
+    }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** An on/off setting: title, one line of explanation and a switch. */
+@Composable
+internal fun SwitchItem(title: String, hint: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) { SoftSwitchRow(title, hint, checked, onChange) }
+}
+
+@Composable
+internal fun RowLine() = Box(Modifier.padding(start = 70.dp, end = 12.dp).fillMaxWidth().height(1.dp).background(Soft.colors.hairline))
+
+@Composable
+internal fun Panel(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column {
+        if (title != null) SettingsSection(title)
+        SoftCard(padding = 4.dp, content = content)
+    }
+}
+
+// ───────────────────────────── search ─────────────────────────────
+
+private data class Hit(val title: String, val hint: String, val words: String, val icon: Painter, val tile: Color, val go: () -> Unit)
+
+// ───────────────────────────── home ─────────────────────────────
+
 @Composable
 internal fun SettingsHome(s: AppSettings, open: (Page) -> Unit) {
     val c = Soft.colors
@@ -158,145 +183,232 @@ internal fun SettingsHome(s: AppSettings, open: (Page) -> Unit) {
     val scope = rememberCoroutineScope()
     val stg = AttendanceController.settings
     val sc = s.schedule
-    val o = s.office
 
     var health by remember { mutableStateOf<HealthReport?>(null) }
     LaunchedEffect(Unit) { health = runCatching { HealthCheck.run(ctx) }.getOrNull() }
     val upd by UpdateManager.state.collectAsStateWithLifecycle()
+    var query by remember { mutableStateOf("") }
 
     Column(Modifier.padding(start = 4.dp, top = 4.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
     }
+    OutlinedTextField(
+        query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(26.dp),
+        placeholder = { Text("Search settings") },
+        leadingIcon = { Icon(rememberVectorPainter(Icons.Filled.Search), null, tint = c.textSecondary) },
+        trailingIcon = if (query.isNotEmpty()) ({
+            Icon(rememberVectorPainter(Icons.Filled.Close), "Clear", Modifier.clip(Soft.pillShape).pressScale { query = "" }.padding(8.dp), tint = c.textSecondary)
+        }) else null,
+    )
 
-    // ── status hero: is auto-punch ready, and which version is installed ──
+    if (query.isNotBlank()) {
+        val hits = listOf(
+            Hit("Theme", "Auto, light, dark, night", "theme dark light night appearance colour", rememberVectorPainter(Icons.Filled.Settings), TileGrey) { open(Page.CAT_APP) },
+            Hit("App updates", "Version and check for updates", "version update upgrade install check", painterResource(R.drawable.ic_system_update), TileBlue) { open(Page.UPDATES) },
+            Hit("Auto-punch health", "Permissions, battery, GPS", "health permission battery autostart gps location score fix", painterResource(R.drawable.ic_shield), TileGreen) { open(Page.CHECK) },
+            Hit("Office", "Draw the office area", "office map area boundary location", painterResource(R.drawable.ic_gate), TileBlue) { open(Page.OFFICE) },
+            Hit("Gates", "Mark the gates", "gate gates entrance exit", painterResource(R.drawable.ic_target), TilePurple) { open(Page.GATES) },
+            Hit("IN / OUT detection", "Faster, balanced or safer", "detection accuracy faster safer balanced punch gps", painterResource(R.drawable.ic_shield), TileTeal) { open(Page.CAT_PUNCH) },
+            Hit("IN / OUT alerts", "Off, silent or sound", "alert sound silent volume chime punch notification", rememberVectorPainter(Icons.Filled.Notifications), TileOrange) { open(Page.CAT_PUNCH) },
+            Hit("Work hours", "Net hours and working days", "work hours net days week saturday sunday", painterResource(R.drawable.ic_clock), TileBlue) { open(Page.HOURS) },
+            Hit("Lunch", "Daily lunch allowance", "lunch break allowance", painterResource(R.drawable.ic_lunch), TileOrange) { open(Page.LUNCH) },
+            Hit("Holidays", "Company holiday list", "holiday holidays festival", rememberVectorPainter(Icons.Filled.DateRange), TilePurple) { open(Page.HOLIDAYS) },
+            Hit("Home (commute)", "Measure your travel time", "home commute travel", rememberVectorPainter(Icons.Filled.Home), TileGreen) { open(Page.HOME) },
+            Hit("Salary & deductions", "Opens the Salary tab", "salary pay deductions pf esi tax ctc", painterResource(R.drawable.ic_rupee), TileGreen) { UiChrome.requestTab = 4 },
+            Hit("Reminders", "Morning check, missed OUT, reports, breaks", "reminder reminders morning missed out weekly monthly break", rememberVectorPainter(Icons.Filled.Notifications), TileOrange) { open(Page.CAT_NOTIFY) },
+            Hit("Reminder times & automation", "Times, Live Updates, calendar, lock, travel rate", "time times live updates calendar fingerprint lock travel rate work locations client site automation", rememberVectorPainter(Icons.Filled.Settings), TileGrey) { open(Page.ADVANCED) },
+            Hit("Backup & restore", "Backup file, password, restore", "backup restore password drive file export import", painterResource(R.drawable.ic_shield), TileBlue) { open(Page.BACKUP) },
+            Hit("Delete entries or reset", "Danger zone", "delete reset clear erase records danger start over", rememberVectorPainter(Icons.Filled.Delete), TileRed) { open(Page.RESET) },
+        ).filter { h -> query.lowercase().split(" ").filter { it.isNotBlank() }.all { w -> (h.title + " " + h.hint + " " + h.words).lowercase().contains(w) } }
+        if (hits.isEmpty()) {
+            Text("Nothing found for \u201c${query.trim()}\u201d", Modifier.padding(20.dp), style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
+        } else Panel {
+            hits.forEachIndexed { i, h ->
+                if (i > 0) RowLine()
+                NavRow(h.icon, h.tile, h.title, h.hint) { query = ""; h.go() }
+            }
+        }
+        return
+    }
+
+    // ── one status line ──
     val h = health
-    val good = (h?.problems ?: 0) == 0
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
-        .background(Brush.linearGradient(if (good) listOf(Color(0xFF12B886), Color(0xFF0E8C8C)) else listOf(Color(0xFFF59F00), Color(0xFFE0452B))))
-        .padding(18.dp)) {
+    val ok = (h?.problems ?: 0) == 0
+    SoftCard(onClick = { open(Page.CHECK) }, padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("AUTO-PUNCH", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
-                Text(when {
-                    h == null -> "Checking\u2026"
-                    h.problems == 0 -> "Ready"
-                    else -> "${h.problems} to fix"
-                }, style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                Text(h?.let { "Score ${it.score}/100" } ?: "Looking at permissions and GPS", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
+            Box(Modifier.size(46.dp).clip(RoundedCornerShape(50)).background(if (h == null) c.cardMuted else if (ok) c.successSoft else c.warningSoft),
+                contentAlignment = Alignment.Center) {
+                Text(h?.score?.toString() ?: "\u2026", style = MaterialTheme.typography.titleMedium, color = if (ok) c.success else c.warning)
             }
-            Text("Health check", Modifier.clip(Soft.pillShape).background(Color.White).pressScale { open(Page.CHECK) }.padding(horizontal = 16.dp, vertical = 10.dp),
-                style = MaterialTheme.typography.labelLarge, color = if (good) Color(0xFF0E8C8C) else Color(0xFFD0640F))
-        }
-        Spacer(Modifier.height(14.dp))
-        val (sub, action) = when (val u = upd) {
-            is UpdateState.Available -> "Update available \u00b7 v${u.info.versionName}" to "Update"
-            is UpdateState.Checking -> "Checking for updates\u2026" to null
-            is UpdateState.UpToDate -> "Up to date \u2713" to "Check"
-            is UpdateState.Downloading -> "Downloading \u00b7 ${u.percent}%" to null
-            is UpdateState.Installing -> "Installing\u2026 confirm if asked" to null
-            is UpdateState.Failed -> u.message to "Check"
-            else -> "Tap Check to look for a new version" to "Check"
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("Version ${UpdateManager.currentVersionName}", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                Text(sub, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.9f), maxLines = 2)
+                Text(when { h == null -> "Checking auto-punch\u2026"; ok -> "Auto-punch is ready"; else -> "${h.problems} thing${if (h.problems == 1) "" else "s"} to fix" },
+                    style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                Text("Permissions, battery and GPS", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
-            if (action != null) Text(action, Modifier.clip(Soft.pillShape).background(Color.White.copy(alpha = 0.25f)).pressScale {
-                if (upd is UpdateState.Available) open(Page.UPDATES) else scope.launch { UpdateManager.check() }
-            }.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge, color = Color.White)
+            Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight), null, tint = c.textSecondary)
         }
     }
 
-    // ── quick settings: each choice on its own full-width switch ──
-    SettingsSection("Quick settings")
-    SoftCard {
-        var tm by remember { mutableIntStateOf(stg.themeMode) }
-        Text("Theme", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-        Spacer(Modifier.height(8.dp))
-        Segmented(listOf("Auto" to 0, "Light" to 1, "Dark" to 2, "Night" to 3), tm) { tm = it; stg.themeMode = it }
-        Text("Night = dark from 7 PM to 7 AM", Modifier.padding(top = 4.dp, start = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+    // ── five categories ──
+    val o = s.office
+    Panel {
+        NavRow(painterResource(R.drawable.ic_shield), TileTeal, "Auto-punch", "Office, gates, detection and alerts",
+            value = h?.let { "${it.score}/100" }, valueColor = if (ok) c.success else c.warning) { open(Page.CAT_PUNCH) }
+        RowLine()
+        NavRow(painterResource(R.drawable.ic_clock), TileBlue, "Work & holidays",
+            "${hoursLabel(sc.netMinutes).removeSuffix(" per day")} net \u00b7 ${daysLabel(sc.workDays)}") { open(Page.CAT_WORK) }
+        RowLine()
+        NavRow(rememberVectorPainter(Icons.Filled.Notifications), TileOrange, "Reminders", "Morning check, reports and breaks") { open(Page.CAT_NOTIFY) }
+        RowLine()
+        NavRow(rememberVectorPainter(Icons.Filled.Settings), TilePurple, "Appearance & updates", "Theme \u00b7 version ${UpdateManager.currentVersionName}") { open(Page.CAT_APP) }
+        RowLine()
+        NavRow(painterResource(R.drawable.ic_shield), TileGreen, "Backup & data", "Backup, restore, reset") { open(Page.CAT_DATA) }
+    }
 
-        Spacer(Modifier.height(16.dp))
+    // ── version: the one thing worth having on the front page ──
+    val (sub, action) = when (val u = upd) {
+        is UpdateState.Available -> "Update available \u00b7 v${u.info.versionName}" to "Update"
+        is UpdateState.Checking -> "Checking\u2026" to null
+        is UpdateState.UpToDate -> "Up to date \u2713" to "Check"
+        is UpdateState.Downloading -> "Downloading \u00b7 ${u.percent}%" to null
+        is UpdateState.Installing -> "Installing\u2026 confirm if asked" to null
+        is UpdateState.Failed -> u.message to "Check"
+        else -> "Tap Check to look for a new version" to "Check"
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Version ${UpdateManager.currentVersionName}", style = MaterialTheme.typography.labelLarge, color = c.textPrimary)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = if (upd is UpdateState.Available) c.accent else c.textSecondary, maxLines = 2)
+        }
+        if (action != null) ActionChip(action) { if (upd is UpdateState.Available) open(Page.UPDATES) else scope.launch { UpdateManager.check() } }
+    }
+}
+
+// ───────────────────────────── category pages ─────────────────────────────
+
+@Composable
+internal fun PunchCategory(s: AppSettings, open: (Page) -> Unit) {
+    val ctx = LocalContext.current
+    val stg = AttendanceController.settings
+    val o = s.office
+    var health by remember { mutableStateOf<HealthReport?>(null) }
+    LaunchedEffect(Unit) { health = runCatching { HealthCheck.run(ctx) }.getOrNull() }
+    StepTitle("Auto-punch", "How IN and OUT are detected")
+    Panel {
+        val h = health
+        NavRow(painterResource(R.drawable.ic_shield), if ((h?.problems ?: 0) == 0) TileGreen else TileOrange, "Health check",
+            h?.let { if (it.problems == 0) "All good" else "${it.problems} to fix" } ?: "Checking\u2026", value = h?.let { "${it.score}/100" }) { open(Page.CHECK) }
+    }
+    Panel("Where") {
+        NavRow(painterResource(R.drawable.ic_gate), TileBlue, "Office",
+            o?.let { if (it.hasPolygon) "Area drawn on the map" else "Circle \u2014 draw the exact area" } ?: "Not set") { open(Page.OFFICE) }
+        RowLine()
+        NavRow(painterResource(R.drawable.ic_target), TilePurple, "Gates", o?.gates?.takeIf { it.isNotEmpty() }?.joinToString { it.name } ?: "None added") { open(Page.GATES) }
+    }
+    Panel("Detection") {
         val acc = s.accuracy
         val level = when { acc.confirmSamples <= 2 -> 0; acc.confirmSamples >= 4 -> 2; else -> 1 }
-        Text("IN / OUT detection", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-        Spacer(Modifier.height(8.dp))
-        Segmented(listOf("Faster" to 0, "Balanced" to 1, "Safer" to 2), level) { v ->
-            val (m, n) = when (v) { 0 -> 50f to 2; 2 -> 30f to 4; else -> 35f to 3 }
-            persist(ctx, current().copy(accuracy = current().accuracy.copy(maxAccuracyM = m, confirmSamples = n, rejectMock = true)))
-        }
-        Text("Faster punches sooner \u00b7 Safer waits for more GPS readings", Modifier.padding(top = 4.dp, start = 4.dp),
-            style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-
-        Spacer(Modifier.height(16.dp))
-        var punchMode by remember { mutableIntStateOf(if (!stg.punchAlertsOn) 0 else if (!stg.punchSound) 1 else 2) }
-        Text("IN / OUT alerts", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-        Spacer(Modifier.height(8.dp))
-        Segmented(listOf("Off" to 0, "Silent" to 1, "Sound" to 2), punchMode) { v -> punchMode = v; stg.punchAlertsOn = v > 0; stg.punchSound = v == 2 }
-        Text("Sound plays at full volume on every punch", Modifier.padding(top = 4.dp, start = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-    }
-
-    // ── setup pages as a grid of tiles ──
-    SettingsSection("Set up")
-    val last = com.attendance.tracker.backup.BackupManager.lastBackupMs(ctx)
-    val nextHol = remember { com.attendance.tracker.data.Holidays.upcoming(days = 120).firstOrNull() }
-    val tiles = listOf<Triple<Triple<Painter, Color, String>, String, () -> Unit>>(
-        Triple(Triple(painterResource(R.drawable.ic_gate), TileBlue, "Office"),
-            o?.let { if (it.hasPolygon) "Area drawn on map" else "Circle \u00b7 draw the exact area" } ?: "Not set") { open(Page.OFFICE) },
-        Triple(Triple(painterResource(R.drawable.ic_target), TilePurple, "Gates"),
-            o?.gates?.takeIf { it.isNotEmpty() }?.joinToString { it.name } ?: "None added") { open(Page.GATES) },
-        Triple(Triple(painterResource(R.drawable.ic_clock), TileBlue, "Work hours"),
-            "${hoursLabel(sc.netMinutes).removeSuffix(" per day")} net \u00b7 ${daysLabel(sc.workDays)}") { open(Page.HOURS) },
-        Triple(Triple(painterResource(R.drawable.ic_lunch), TileOrange, "Lunch"), "${sc.maxLunchMinutes} min per day") { open(Page.LUNCH) },
-        Triple(Triple(rememberVectorPainter(Icons.Filled.DateRange), TilePurple, "Holidays"),
-            nextHol?.let { "${it.second} \u00b7 ${it.first.dayOfMonth} ${it.first.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault())}" }
-                ?: "Add your list") { open(Page.HOLIDAYS) },
-        Triple(Triple(rememberVectorPainter(Icons.Filled.Home), TileGreen, "Home"),
-            if (stg.hasHome) "Commute measured" else "Optional") { open(Page.HOME) },
-        Triple(Triple(painterResource(R.drawable.ic_rupee), TileGreen, "Salary"),
-            stg.salaryRules.let { r -> if (r.monthlyGross > 0) "\u20B9 %,.0f / month".format(r.monthlyGross) else "Optional" }) { UiChrome.requestTab = 4 },
-        Triple(Triple(painterResource(R.drawable.ic_shield), TileTeal, "Backup"),
-            if (last > 0) "Last ${fmtTime(last)} \u00b7 ${java.time.Instant.ofEpochMilli(last).atZone(java.time.ZoneId.systemDefault()).toLocalDate().let { "${it.dayOfMonth} ${it.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault())}" }}"
-            else "Not set up") { open(Page.BACKUP) },
-    )
-    tiles.chunked(2).forEach { pair ->
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            pair.forEach { (head, sub, click) ->
-                SettingTile(head.first, head.second, head.third, sub, Modifier.weight(1f).fillMaxHeight(), click)
+        ChoiceBlock("IN / OUT detection", "Faster punches sooner. Safer waits for more GPS readings.") {
+            Segmented(listOf("Faster" to 0, "Balanced" to 1, "Safer" to 2), level) { v ->
+                val (m, n) = when (v) { 0 -> 50f to 2; 2 -> 30f to 4; else -> 35f to 3 }
+                persist(ctx, current().copy(accuracy = current().accuracy.copy(maxAccuracyM = m, confirmSamples = n, rejectMock = true)))
             }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
+        }
+        RowLine()
+        var punchMode by remember { mutableIntStateOf(if (!stg.punchAlertsOn) 0 else if (!stg.punchSound) 1 else 2) }
+        ChoiceBlock("IN / OUT alerts", "Sound plays at full volume on every punch.") {
+            Segmented(listOf("Off" to 0, "Silent" to 1, "Sound" to 2), punchMode) { v -> punchMode = v; stg.punchAlertsOn = v > 0; stg.punchSound = v == 2 }
         }
     }
+}
 
-    // ── reminders: tap to switch on / off ──
-    SettingsSection("Reminders")
-    SoftCard {
+@Composable
+internal fun WorkCategory(s: AppSettings, open: (Page) -> Unit) {
+    val stg = AttendanceController.settings
+    val sc = s.schedule
+    StepTitle("Work & holidays", "Your hours, lunch, holidays and pay")
+    val nextHol = remember { com.attendance.tracker.data.Holidays.upcoming(days = 120).firstOrNull() }
+    Panel {
+        NavRow(painterResource(R.drawable.ic_clock), TileBlue, "Work hours",
+            "${hoursLabel(sc.netMinutes).removeSuffix(" per day")} net \u00b7 ${daysLabel(sc.workDays)}") { open(Page.HOURS) }
+        RowLine()
+        NavRow(painterResource(R.drawable.ic_lunch), TileOrange, "Lunch", "${sc.maxLunchMinutes} min per day") { open(Page.LUNCH) }
+        RowLine()
+        NavRow(rememberVectorPainter(Icons.Filled.DateRange), TilePurple, "Holidays",
+            nextHol?.let { "Next: ${it.second} \u00b7 ${it.first.dayOfMonth} ${it.first.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault())}" }
+                ?: "Add your company's holiday list") { open(Page.HOLIDAYS) }
+    }
+    Panel("Optional") {
+        NavRow(rememberVectorPainter(Icons.Filled.Home), TileGreen, "Home (commute)",
+            if (stg.hasHome) "Set \u00b7 commute is measured" else "Measure your travel time") { open(Page.HOME) }
+        RowLine()
+        NavRow(painterResource(R.drawable.ic_rupee), TileGreen, "Salary & deductions",
+            stg.salaryRules.let { r -> if (r.monthlyGross > 0) "\u20B9 %,.0f / month \u00b7 opens the Salary tab".format(r.monthlyGross) else "Opens the Salary tab" }) { UiChrome.requestTab = 4 }
+    }
+}
+
+@Composable
+internal fun NotifyCategory(open: (Page) -> Unit) {
+    val stg = AttendanceController.settings
+    StepTitle("Reminders", "Switch each one on or off")
+    Panel {
         var m1 by remember { mutableStateOf(stg.morningCheckOn) }
         var m2 by remember { mutableStateOf(stg.missedOutCheckOn) }
         var m3 by remember { mutableStateOf(stg.remindWeekly) }
         var m4 by remember { mutableStateOf(stg.remindMonthly) }
         var m5 by remember { mutableStateOf(stg.breakNudge) }
-        Text("Tap to switch on or off", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-        Spacer(Modifier.height(8.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ToggleChip("Morning check", m1) { m1 = it; stg.morningCheckOn = it }
-            ToggleChip("Missed OUT", m2) { m2 = it; stg.missedOutCheckOn = it }
-            ToggleChip("Weekly report", m3) { m3 = it; stg.remindWeekly = it }
-            ToggleChip("Monthly summary", m4) { m4 = it; stg.remindMonthly = it }
-            ToggleChip("Break every 2 h", m5) { m5 = it; stg.breakNudge = it }
-        }
-        Spacer(Modifier.height(10.dp))
-        Text("Reminder times, lock, travel rate, calendar \u203A", Modifier.clip(Soft.pillShape).pressScale { open(Page.ADVANCED) }.padding(vertical = 6.dp),
-            style = MaterialTheme.typography.labelLarge, color = c.accent)
+        SwitchItem("Morning check", "When you're at the office but no IN is recorded", m1) { m1 = it; stg.morningCheckOn = it }
+        RowLine()
+        SwitchItem("Missed OUT yesterday", "A day that ended with an IN and no OUT", m2) { m2 = it; stg.missedOutCheckOn = it }
+        RowLine()
+        SwitchItem("Weekly report", "Saturday evening", m3) { m3 = it; stg.remindWeekly = it }
+        RowLine()
+        SwitchItem("Monthly summary", "On the 1st, for last month", m4) { m4 = it; stg.remindMonthly = it }
+        RowLine()
+        SwitchItem("Break reminder", "Every 2 hours in the office", m5) { m5 = it; stg.breakNudge = it }
     }
+    Panel("More") {
+        NavRow(rememberVectorPainter(Icons.Filled.Settings), TileGrey, "Times & automation",
+            "Reminder times, Live Updates, calendar, lock, travel rate") { open(Page.ADVANCED) }
+    }
+}
 
-    // ── danger zone ──
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.dangerSoft).padding(16.dp)) {
-        Text("Danger zone", style = MaterialTheme.typography.titleSmall, color = c.danger)
-        Text("Delete test records, or start the whole app over", style = MaterialTheme.typography.bodySmall, color = c.danger.copy(alpha = 0.8f))
-        Spacer(Modifier.height(10.dp))
-        Text("Delete entries or reset\u2026", Modifier.fillMaxWidth().clip(Soft.pillShape).background(c.danger).pressScale { open(Page.RESET) }.padding(vertical = 11.dp),
-            textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge, color = Color.White)
+@Composable
+internal fun AppCategory(open: (Page) -> Unit) {
+    val stg = AttendanceController.settings
+    val upd by UpdateManager.state.collectAsStateWithLifecycle()
+    StepTitle("Appearance & updates", "How the app looks, and which version you have")
+    Panel("Appearance") {
+        var tm by remember { mutableIntStateOf(stg.themeMode) }
+        ChoiceBlock("Theme", "Night = dark from 7 PM to 7 AM") {
+            Segmented(listOf("Auto" to 0, "Light" to 1, "Dark" to 2, "Night" to 3), tm) { tm = it; stg.themeMode = it }
+        }
+    }
+    Panel("Updates") {
+        val state = when (val u = upd) {
+            is UpdateState.Available -> "Update available \u00b7 v${u.info.versionName}"
+            is UpdateState.UpToDate -> "Up to date \u2713"
+            is UpdateState.Checking -> "Checking\u2026"
+            is UpdateState.Downloading -> "Downloading \u00b7 ${u.percent}%"
+            else -> "Tap to check for a new version"
+        }
+        NavRow(painterResource(R.drawable.ic_system_update), TileBlue, "Version ${UpdateManager.currentVersionName}", state) { open(Page.UPDATES) }
+    }
+}
+
+@Composable
+internal fun DataCategory(open: (Page) -> Unit) {
+    val ctx = LocalContext.current
+    StepTitle("Backup & data", "Keep your records safe")
+    val last = com.attendance.tracker.backup.BackupManager.lastBackupMs(ctx)
+    Panel {
+        NavRow(painterResource(R.drawable.ic_shield), TileBlue, "Backup & restore",
+            if (last > 0) "Last backup ${fmtTime(last)} \u00b7 ${java.time.Instant.ofEpochMilli(last).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}"
+            else "Save to Google Drive \u00b7 restore on a new phone") { open(Page.BACKUP) }
+    }
+    Panel("Danger zone") {
+        NavRow(rememberVectorPainter(Icons.Filled.Delete), TileRed, "Delete entries or reset", "Remove test records or start the app over",
+            titleColor = Soft.colors.danger) { open(Page.RESET) }
     }
 }
