@@ -149,14 +149,25 @@ class TrackingService : LifecycleService() {
             s.trackingEnabled = true
             AttendanceController.db.insertEvent(System.currentTimeMillis(), EventType.TRACKING, "Tracking started")
         }
-        AttendanceController.recordHeartbeat(System.currentTimeMillis(), resumed = true)
-        if (intent?.getBooleanExtra(EXTRA_BURST, false) == true) burstUntilMs = System.currentTimeMillis() + BURST_MS
-        GeofenceManager.register(this)
-        MotionWatcher.register(this)
-        KeepAlive.schedule(this)
-        WatchdogWorker.schedule(this)
-        applyMode(force = true)
-        catchUpFix()
+        // start() is called often (walking detection, geofence events, watchdog…). Only the first call after the service
+        // was created does the full set-up; later calls just extend a burst. Re-doing it every time dropped and re-created
+        // the location request, which made the location icon blink (and could re-trigger walking detection in a loop).
+        val now0 = System.currentTimeMillis()
+        val firstStart = mode == null
+        AttendanceController.recordHeartbeat(now0, resumed = firstStart)
+        if (intent?.getBooleanExtra(EXTRA_BURST, false) == true) {
+            burstUntilMs = now0 + BURST_MS
+        }
+        if (firstStart || now0 - lastSetupMs > SETUP_EVERY_MS) {
+            lastSetupMs = now0
+            GeofenceManager.register(this)
+            MotionWatcher.register(this)
+            KeepAlive.schedule(this)
+            WatchdogWorker.schedule(this)
+        }
+        applyMode(force = firstStart)
+        // One fresh precise reading on a real (re)start, and only if the last good one is old.
+        if (firstStart && now0 - (AttendanceController.state.value.lastAcceptedMs ?: 0L) > 60_000L) catchUpFix()
         if (ticker?.isActive != true) {
             ticker = lifecycleScope.launch {
                 while (isActive) {
@@ -169,7 +180,7 @@ class TrackingService : LifecycleService() {
                     // Inside but no reading for a few minutes (phone asleep, weak signal): ask for a fresh one.
                     val live = AttendanceController.state.value
                     if (live.presence == com.attendance.tracker.core.Presence.INSIDE &&
-                        now - (live.lastAcceptedMs ?: 0L) > 3 * 60_000L && now - lastCatchUpMs > 3 * 60_000L) catchUpFix()
+                        now - (live.lastAcceptedMs ?: 0L) > 5 * 60_000L && now - lastCatchUpMs > 10 * 60_000L) catchUpFix()
                     applyMode(force = false)
                     updateNotification()
                     runCatching { UpdateManager.checkIfDue(applicationContext) }
@@ -207,16 +218,25 @@ class TrackingService : LifecycleService() {
         }
     }
 
+    private var lastModeChangeMs = 0L
+    private var lastSetupMs = 0L
+
     @SuppressLint("MissingPermission")
     private fun applyMode(force: Boolean) {
-        val m = desiredMode()
-        if (!force && m == mode) return
-        mode = m
-        fused.removeLocationUpdates(callback)
-        fused.removeLocationUpdates(updatesIntent())
-        val b = LocationRequest.Builder(m.priority, m.intervalMs).setMinUpdateIntervalMillis(m.minMs)
-        if (m != Mode.LOW_POWER && m != Mode.SLEEP) b.setGranularity(Granularity.GRANULARITY_FINE).setWaitForAccurateLocation(true)
+        val want = desiredMode()
+        val cur = mode
+        if (!force && want == cur) return
+        val now = System.currentTimeMillis()
+        // Speeding up is immediate; dropping back to a slower mode waits a minute, so a fix near the edge of a band
+        // can't flip the mode back and forth.
+        if (!force && cur != null && want.intervalMs > cur.intervalMs && now - lastModeChangeMs < MODE_HOLD_MS) return
+        mode = want
+        lastModeChangeMs = now
+        val b = LocationRequest.Builder(want.priority, want.intervalMs).setMinUpdateIntervalMillis(want.minMs)
+        if (want != Mode.LOW_POWER && want != Mode.SLEEP) b.setGranularity(Granularity.GRANULARITY_FINE).setWaitForAccurateLocation(true)
         try {
+            // Requesting again with the same callback / PendingIntent REPLACES the earlier request, so there is never a moment
+            // with no request (removing first made the location icon blink).
             val request = b.build()
             fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
             fused.requestLocationUpdates(request, updatesIntent())
@@ -315,6 +335,9 @@ class TrackingService : LifecycleService() {
         private const val ALERT_ID = 2002
         private const val TICK_MS = 20_000L
         private const val BURST_MS = 3 * 60_000L
+        private const val MODE_HOLD_MS = 60_000L
+        private const val SETUP_EVERY_MS = 10 * 60_000L
+        private const val BURST_REQUEST_GAP_MS = 20_000L
         private const val NEAR_BAND_M = 200.0
         private const val FAR_M = 3_000.0
         const val ACTION_STOP = "com.attendance.tracker.STOP"
@@ -324,7 +347,15 @@ class TrackingService : LifecycleService() {
         var running: Boolean = false
             private set
 
+        @Volatile private var lastBurstRequestMs = 0L
+
         fun start(ctx: Context, burst: Boolean = false) {
+            // Bursts asked for again within seconds (walking detection, geofence jitter) add nothing: the service is already fast.
+            if (burst && running) {
+                val now = System.currentTimeMillis()
+                if (now - lastBurstRequestMs < BURST_REQUEST_GAP_MS) return
+                lastBurstRequestMs = now
+            }
             ContextCompat.startForegroundService(
                 ctx, Intent(ctx, TrackingService::class.java).putExtra(EXTRA_BURST, burst)
             )
