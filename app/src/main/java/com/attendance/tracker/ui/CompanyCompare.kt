@@ -56,7 +56,12 @@ fun CompanyCompareDialog(onDismiss: () -> Unit) {
             .onSuccess { text = it; rows = CompanyReport.parse(it) }
             .onFailure { Toast.makeText(ctx, "Couldn't read that file", Toast.LENGTH_SHORT).show() }
     }
-    val diffs = remember(rows, tick) { rows?.let { AttendanceController.compareReport(it) } }
+    // Compared off the main thread; null while it runs (or when no report is loaded yet).
+    var diffsState by remember { mutableStateOf<List<AttendanceController.ReportDiff>?>(null) }
+    androidx.compose.runtime.LaunchedEffect(rows, tick) {
+        diffsState = rows?.let { r -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AttendanceController.compareReport(r) } }
+    }
+    val diffs = diffsState
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Compare with company report") },

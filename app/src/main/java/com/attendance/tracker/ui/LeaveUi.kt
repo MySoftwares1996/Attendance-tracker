@@ -64,7 +64,7 @@ fun ApplyLeaveDialog(onDismiss: () -> Unit) {
     var to by remember { mutableStateOf(today.plusDays(1)) }
     var half by remember { mutableStateOf(false) }
     var reason by remember { mutableStateOf("") }
-    val balance = remember { AttendanceController.leaveBalance() }
+    val balance = rememberInBackground(Unit) { AttendanceController.leaveBalance() } ?: emptyMap()
     val workDays = AttendanceController.leaveWorkingDays(from, to)
     val count = if (half) 0.5 else workDays.size.toDouble()
     val left = balance[type]?.second
@@ -139,11 +139,11 @@ fun LeavesCard() {
     var applyOpen by remember { mutableStateOf(false) }
     var editOpen by remember { mutableStateOf(false) }
     if (applyOpen) ApplyLeaveDialog { applyOpen = false; tick++ }
-    val balance = remember(tick) { AttendanceController.leaveBalance() }
-    val upcoming = remember(tick) {
+    val balance = rememberInBackground(tick) { AttendanceController.leaveBalance() } ?: emptyMap()
+    val upcoming = rememberInBackground(tick) {
         AttendanceController.leavesIn(LocalDate.now().year).filter { !it.date.isBefore(LocalDate.now()) } +
             AttendanceController.leavesIn(LocalDate.now().year + 1)
-    }
+    } ?: emptyList()
     SoftCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Leaves ${LocalDate.now().year}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)

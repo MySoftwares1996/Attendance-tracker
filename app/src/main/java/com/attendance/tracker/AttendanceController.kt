@@ -95,11 +95,15 @@ object AttendanceController {
      * Deletes attendance records: everything, or only what is before today.
      * Setup (office, gates, hours) is kept and tracking carries on.
      */
-    @Synchronized
-    /** Deletes records from [from] to [to] (both included). A copy is saved on the phone first. */
+    /** Deletes records from [from] to [to] (both included). A copy is saved on the phone first (outside the lock). */
     fun clearRange(from: LocalDate, to: LocalDate) {
         if (to.isBefore(from)) return
         com.attendance.tracker.backup.BackupManager.saveLocal(app, "before-reset")
+        clearRangeLocked(from, to)
+    }
+
+    @Synchronized
+    private fun clearRangeLocked(from: LocalDate, to: LocalDate) {
         val end = to.plusDays(1)
         db.clearRange(from.atStartOfDay(zone()).toInstant().toEpochMilli(), end.atStartOfDay(zone()).toInstant().toEpochMilli(),
             from.toString(), end.toString())
@@ -111,10 +115,15 @@ object AttendanceController {
         refresh()
     }
 
-    @Synchronized
     fun clearRecords(keepToday: Boolean) {
         // Always keep an on-phone copy first, so a reset can be undone from Backup → On-phone copies.
+        // The file copy is made before taking the lock so punches aren't held up while it is written.
         com.attendance.tracker.backup.BackupManager.saveLocal(app, "before-reset")
+        clearRecordsLocked(keepToday)
+    }
+
+    @Synchronized
+    private fun clearRecordsLocked(keepToday: Boolean) {
         val today = LocalDate.now()
         if (keepToday) {
             db.clearRecords(today.atStartOfDay(zone()).toInstant().toEpochMilli(), today.toString())
@@ -141,16 +150,17 @@ object AttendanceController {
     }
 
     /** Deletes all records AND the whole setup; the app starts from the setup wizard again. */
-    @Synchronized
     fun resetEverything() {
         runCatching { com.attendance.tracker.service.TrackingService.stop(app) }
         runCatching { com.attendance.tracker.service.GeofenceManager.unregister(app) }
         clearRecords(keepToday = false)
-        settings.wipe()
-        engine.reset(Presence.UNKNOWN)
-        lastStatus = null
-        _state.value = LiveState(presence = Presence.UNKNOWN)
-        refresh()
+        synchronized(this) {
+            settings.wipe()
+            engine.reset(Presence.UNKNOWN)
+            lastStatus = null
+            _state.value = LiveState(presence = Presence.UNKNOWN)
+            refresh()
+        }
     }
 
     /** After a restore: re-read settings and state from storage. */
@@ -642,7 +652,7 @@ object AttendanceController {
         }
         // Morning check: near the office but no IN recorded yet.
         val minOfDay = now.hour * 60 + now.minute
-        if (plan.workDay && plan.dayOff == null && plan.start == null && minOfDay in com.attendance.tracker.core.Rules.MORNING_CHECK_FROM_MIN until com.attendance.tracker.core.Rules.MORNING_CHECK_TO_MIN) {
+        if (plan.workDay && plan.dayOff == null && plan.start == null && minOfDay in settings.morningCheckFromMin until maxOf(com.attendance.tracker.core.Rules.MORNING_CHECK_TO_MIN, settings.morningCheckFromMin + 150)) {
             val st = _state.value
             val fresh = st.lastAcceptedMs?.let { nowMs - it < 10 * 60_000 } == true
             val near = fresh && (st.edgeDistanceM ?: 9999.0) < com.attendance.tracker.core.Rules.MORNING_CHECK_NEAR_M
@@ -663,19 +673,19 @@ object AttendanceController {
             if (settings.firstTime("monthly_$last")) runCatching { monthlySummary(last) }
         }
         // Missed-OUT safety net: yesterday ended with an IN and no OUT.
-        if (minOfDay >= com.attendance.tracker.core.Rules.MISSED_OUT_CHECK_FROM_MIN && settings.missedOutCheckOn && settings.firstTime("missedout_$day")) {
+        if (minOfDay >= settings.missedOutCheckFromMin && settings.missedOutCheckOn && settings.firstTime("missedout_$day")) {
             missedOutYesterday(now.toLocalDate())?.let { (_, inMs) ->
                 notify(4207, "No OUT recorded yesterday", "Last IN was ${clock(inMs)}. Open the app and add the time you left so the day counts correctly.")
             }
         }
         // Weekly report: Saturday evening (or Sunday if Saturday was missed).
-        if ((now.dayOfWeek == java.time.DayOfWeek.SATURDAY && minOfDay >= com.attendance.tracker.core.Rules.WEEKLY_REPORT_SATURDAY_FROM_MIN) || now.dayOfWeek == java.time.DayOfWeek.SUNDAY) {
+        if ((now.dayOfWeek == java.time.DayOfWeek.SATURDAY && minOfDay >= settings.weeklyReportFromMin) || now.dayOfWeek == java.time.DayOfWeek.SUNDAY) {
             val wk = now.toLocalDate().with(java.time.DayOfWeek.MONDAY).toString()
             if (settings.remindWeekly && settings.firstTime("weekly_$wk")) runCatching { weeklyReport(now.toLocalDate()) }
         }
         // Lunch reminder: in the office, no lunch yet by 2 PM (the hour comes off at 4 PM anyway).
         if (status == WorkStatus.IN_OFFICE && settings.remindLunchOver && plan.lunchTakenSec == 0L && !lunch.active &&
-            minOfDay in com.attendance.tracker.core.Rules.NO_LUNCH_REMINDER_FROM_MIN until settings.lunchDeductAtMin && settings.firstTime("lunchremind_$day")) {
+            minOfDay in settings.noLunchReminderFromMin until settings.lunchDeductAtMin && settings.firstTime("lunchremind_$day")) {
             val at = settings.lunchDeductAtMin
             notify(4204, "No lunch yet \uD83C\uDF74",
                 "Take your break \u2014 the ${settings.settings.value.schedule.maxLunchMinutes} min is deducted at ${"%d:%02d %s".format(if ((at / 60) % 12 == 0) 12 else (at / 60) % 12, at % 60, if (at < 720) "AM" else "PM")} even if you skip it.", snooze = true)
@@ -816,7 +826,7 @@ object AttendanceController {
                 dutyStart, dp.expectedEnd?.atZone(zone())?.toInstant()?.toEpochMilli(),
                 dp.cutoff.atZone(zone()).toInstant().toEpochMilli(), nowMs)
             if (endAt != null) {
-                endDuty(endAt, auto = true)
+                endDuty(endAt, auto = true, closedAtLogout = true)
                 dayPlan = plan(nowMs)
             }
         }
@@ -824,8 +834,9 @@ object AttendanceController {
         val pendingOut = settings.pendingDutyOutMs
         if (pendingOut > 0) {
             val op = plan(pendingOut)
-            val endMs = op.expectedEnd?.atZone(zone())?.toInstant()?.toEpochMilli()
-            if (now >= op.cutoff || (endMs != null && pendingOut >= endMs)) {
+            if (com.attendance.tracker.core.DutyRules.pendingQuestionExpired(pendingOut,
+                    op.expectedEnd?.atZone(zone())?.toInstant()?.toEpochMilli(),
+                    op.cutoff.atZone(zone()).toInstant().toEpochMilli(), nowMs)) {
                 dismissPendingDutySilently()
                 cancelEarlyLeave()
             }
@@ -1123,7 +1134,7 @@ object AttendanceController {
     }
 
     @Synchronized
-    fun endDuty(atMs: Long = System.currentTimeMillis(), auto: Boolean = false) {
+    fun endDuty(atMs: Long = System.currentTimeMillis(), auto: Boolean = false, closedAtLogout: Boolean = false) {
         val start = settings.dutyStartMs
         if (start <= 0) return
         val mins = (atMs - start) / 60_000
@@ -1132,7 +1143,9 @@ object AttendanceController {
             if (km >= 0.1) " \u00b7 %.1f km".format(java.util.Locale.US, km) else "")
         settings.dutyStartMs = 0L
         settings.dutyMeters = 0f; dutyLast = null
-        if (auto) notify(4102, "Welcome back \u2014 duty ended", "$mins min of ${settings.dutyReason} counted as work.")
+        if (closedAtLogout) notify(4102, "Duty closed at logout \u00b7 ${clock(atMs)}",
+            "You didn't tap End duty, so $mins min of ${settings.dutyReason} were counted as work until logout. Edit it in History if that's wrong.")
+        else if (auto) notify(4102, "Welcome back \u2014 duty ended", "$mins min of ${settings.dutyReason} counted as work.")
         refresh()
     }
 

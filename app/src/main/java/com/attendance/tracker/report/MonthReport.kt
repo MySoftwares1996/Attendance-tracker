@@ -75,7 +75,7 @@ object MonthReports {
         val marks = db.dayMarks(first.toString(), last.toString())
         // Half days that are paid leave (CL / SL / EL / comp-off) lose no pay; only unmarked or unpaid half days do.
         val paidHalfLeave = db.marksWithNotes(first.toString(), last.toString())
-            .filter { (_, m, note) -> m == DayMark.HALF_DAY.name && com.attendance.tracker.core.LeaveNote.parse(note)?.let { it.code != "LOP" } == true }
+            .filter { (_, m, note) -> com.attendance.tracker.core.LeaveNote.isPaidHalfDay(m, note) }
             .map { it.first }.toSet()
 
         val days = (1..month.lengthOfMonth()).map { d ->

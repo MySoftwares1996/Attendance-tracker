@@ -120,12 +120,12 @@ internal fun ResetStep(onWholeReset: () -> Unit) {
     var confirm by remember { mutableStateOf<String?>(null) } // "records" or "all"
     var tick by remember { mutableIntStateOf(0) }
     val todayStart = remember { java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
-    val stats = remember(mode, from, to, tick) {
+    val stats = rememberInBackground(mode, from, to, tick) {
         if (mode == 2) AttendanceController.db.recordStatsRange(from.atStartOfDay(zoneR).toInstant().toEpochMilli(),
             to.plusDays(1).atStartOfDay(zoneR).toInstant().toEpochMilli())
         else AttendanceController.db.recordStats(if (keepToday) todayStart else null)
-    }
-    val allStats = remember(tick) { AttendanceController.db.recordStats(null) }
+    } ?: (0 to 0)
+    val allStats = rememberInBackground(tick) { AttendanceController.db.recordStats(null) } ?: (0 to 0)
     val hasBackup = bm.backupUri(ctx) != null
 
     StepTitle("Reset", "Remove test records, or start the app over.")
@@ -386,6 +386,36 @@ internal fun BackupStep() {
             }, colors = c.success.copy(alpha = 0.85f) to c.success)
             Spacer(Modifier.height(8.dp))
             SoftGhostButton("Change location", { create.launch("attendance-backup.json") })
+            Spacer(Modifier.height(8.dp))
+            var hasPw by remember { mutableStateOf(bm.hasPassword(ctx)) }
+            var pwOpen by remember { mutableStateOf(false) }
+            var newPw by remember { mutableStateOf("") }
+            InfoLine("Password protection", if (hasPw) "On" else "Off", if (hasPw) c.success else c.warning)
+            Text("The file holds your location history and pay details. A password locks it before it leaves the phone. Keep the password safe: without it the file can't be restored.",
+                style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            Spacer(Modifier.height(6.dp))
+            if (hasPw) SoftGhostButton("Remove password", {
+                bm.setPassword(ctx, null); hasPw = false
+                val ok = bm.backupNow(ctx); last = bm.lastBackupMs(ctx)
+                Toast.makeText(ctx, if (ok) "Password removed \u00b7 backup rewritten" else "Password removed", Toast.LENGTH_LONG).show()
+            }) else SoftGhostButton("Set a backup password", { newPw = ""; pwOpen = true })
+            if (pwOpen) AlertDialog(
+                onDismissRequest = { pwOpen = false },
+                title = { Text("Backup password") },
+                text = {
+                    OutlinedTextField(newPw, { newPw = it }, singleLine = true, label = { Text("Password (6+ characters)") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                },
+                confirmButton = {
+                    TextButton(enabled = newPw.length >= 6, onClick = {
+                        bm.setPassword(ctx, newPw); hasPw = true; pwOpen = false
+                        val ok = bm.backupNow(ctx); last = bm.lastBackupMs(ctx)
+                        Toast.makeText(ctx, if (ok) "Backup now locked with your password" else "Password set \u2014 the next backup will use it", Toast.LENGTH_LONG).show()
+                    }) { Text("Save") }
+                },
+                dismissButton = { TextButton(onClick = { pwOpen = false }) { Text("Cancel") } },
+                shape = RoundedCornerShape(28.dp), containerColor = c.card,
+            )
         }
     }
     var copies by remember { mutableStateOf(bm.localCopies(ctx)) }
@@ -459,11 +489,15 @@ internal fun BackupStep() {
     }
 
     // Confirm with a preview of what the backup holds (checked before anything changes).
-    val pending: Pair<String, Result<com.attendance.tracker.backup.BackupManager.Info>>? = remember(restoreUri, restoreFile) {
-        restoreUri?.let { "file" to bm.inspect(ctx, it) } ?: restoreFile?.let { it.name to bm.inspect(it) }
+    // A password-protected file asks for its password first (tried once per tap, not on every keystroke).
+    var pwTyped by remember(restoreUri) { mutableStateOf("") }
+    var pwApplied by remember(restoreUri) { mutableStateOf<String?>(null) }
+    val pending: Pair<String, Result<com.attendance.tracker.backup.BackupManager.Info>>? = remember(restoreUri, restoreFile, pwApplied) {
+        restoreUri?.let { "file" to bm.inspect(ctx, it, pwApplied) } ?: restoreFile?.let { it.name to bm.inspect(it) }
     }
     pending?.let { (_, info) ->
         val close = { restoreUri = null; restoreFile = null }
+        val needsPw = info.exceptionOrNull()?.message.let { com.attendance.tracker.core.BackupCrypto.needsPassword(it) }
         AlertDialog(
             onDismissRequest = close,
             title = { Text(if (info.isSuccess) "Restore this backup?" else "Can't restore this file") },
@@ -480,19 +514,26 @@ internal fun BackupStep() {
                         Text("This replaces the data on this phone. A copy of the current data is saved first, so you can undo.",
                             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                     }
-                }, { e -> Text(e.message ?: "This file can't be used. Nothing was changed.") })
+                }, { e ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(e.message ?: "This file can't be used. Nothing was changed.")
+                        if (needsPw) OutlinedTextField(pwTyped, { pwTyped = it }, singleLine = true, label = { Text("Backup password") },
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    }
+                })
             },
             confirmButton = {
-                if (info.isSuccess) TextButton(onClick = {
+                if (needsPw) TextButton(enabled = pwTyped.isNotEmpty(), onClick = { pwApplied = pwTyped }) { Text("Unlock") }
+                else if (info.isSuccess) TextButton(onClick = {
                     val f = restoreFile; val u = restoreUri
                     // Undoing a restore must not overwrite the copy it is restoring from.
-                    val err = if (f != null) bm.restore(ctx, f, saveCurrent = f.name != "before-restore.json") else if (u != null) bm.restore(ctx, u) else null
+                    val err = if (f != null) bm.restore(ctx, f, saveCurrent = f.name != "before-restore.json") else if (u != null) bm.restore(ctx, u, pwApplied) else null
                     close(); copies = bm.localCopies(ctx)
                     Toast.makeText(ctx, err ?: "Restored ✓ everything verified", Toast.LENGTH_LONG).show()
                 }) { Text("Restore") }
                 else TextButton(onClick = close) { Text("OK") }
             },
-            dismissButton = { if (info.isSuccess) TextButton(onClick = close) { Text("Cancel") } },
+            dismissButton = { if (info.isSuccess || needsPw) TextButton(onClick = close) { Text("Cancel") } },
             shape = RoundedCornerShape(28.dp), containerColor = c.card,
         )
     }

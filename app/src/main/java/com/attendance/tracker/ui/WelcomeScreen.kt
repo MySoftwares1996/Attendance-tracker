@@ -88,7 +88,10 @@ fun WelcomeScreen(onDone: () -> Unit) {
     }
 
     pending?.let { u ->
-        val info = remember(u) { BackupManager.inspect(ctx, u) }
+        var pwTyped by remember(u) { mutableStateOf("") }
+        var pwApplied by remember(u) { mutableStateOf<String?>(null) }
+        val info = remember(u, pwApplied) { BackupManager.inspect(ctx, u, pwApplied) }
+        val needsPw = com.attendance.tracker.core.BackupCrypto.needsPassword(info.exceptionOrNull()?.message)
         val f = DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a")
         AlertDialog(
             onDismissRequest = { pending = null },
@@ -102,12 +105,20 @@ fun WelcomeScreen(onDone: () -> Unit) {
                         InfoLine("Office map", if (i.hasOffice) "Yes · ${i.gates} gate${if (i.gates == 1) "" else "s"}" else "No")
                         InfoLine("Checksum", if (i.verified) "Verified ✓" else "Older format", if (i.verified) c.success else c.warning)
                     }
-                }, { e -> Text(e.message ?: "This file can't be used.") })
+                }, { e ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(e.message ?: "This file can't be used.")
+                        if (needsPw) androidx.compose.material3.OutlinedTextField(pwTyped, { pwTyped = it }, singleLine = true,
+                            label = { Text("Backup password") },
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    }
+                })
             },
             confirmButton = {
-                if (info.isSuccess) TextButton(onClick = {
+                if (needsPw) TextButton(enabled = pwTyped.isNotEmpty(), onClick = { pwApplied = pwTyped }) { Text("Unlock") }
+                else if (info.isSuccess) TextButton(onClick = {
                     busy = true
-                    val err = BackupManager.restore(ctx, u)
+                    val err = BackupManager.restore(ctx, u, pwApplied)
                     busy = false; pending = null
                     if (err == null) {
                         Welcome.done(ctx)
@@ -117,7 +128,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
                 }) { Text("Restore") }
                 else TextButton(onClick = { pending = null }) { Text("Choose another") }
             },
-            dismissButton = { if (info.isSuccess) TextButton(onClick = { pending = null }) { Text("Cancel") } },
+            dismissButton = { if (info.isSuccess || needsPw) TextButton(onClick = { pending = null }) { Text("Cancel") } },
             shape = RoundedCornerShape(28.dp), containerColor = c.card,
         )
     }

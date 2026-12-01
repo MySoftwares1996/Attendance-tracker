@@ -181,9 +181,19 @@ internal fun AdvancedStep(s: AppSettings) {
         var m2 by remember { mutableStateOf(st2.missedOutCheckOn) }
         var m3 by remember { mutableStateOf(st2.remindWeekly) }
         var m4 by remember { mutableStateOf(st2.remindMonthly) }
-        SoftSwitchRow("Morning check (no IN by 10:30)", null, m1) { m1 = it; st2.morningCheckOn = it }
+        var tMorning by remember { mutableStateOf(st2.morningCheckFromMin) }
+        var tMissed by remember { mutableStateOf(st2.missedOutCheckFromMin) }
+        var tWeekly by remember { mutableStateOf(st2.weeklyReportFromMin) }
+        var tNoLunch by remember { mutableStateOf(st2.noLunchReminderFromMin) }
+        var tDeduct by remember { mutableStateOf(st2.lunchDeductAtMin) }
+        SoftSwitchRow("Morning check (no IN by ${clock12Min(tMorning)})", null, m1) { m1 = it; st2.morningCheckOn = it }
+        TimeRow("Morning check starts", tMorning) { tMorning = it; st2.morningCheckFromMin = it }
         SoftSwitchRow("Missed OUT yesterday", null, m2) { m2 = it; st2.missedOutCheckOn = it }
+        TimeRow("Missed OUT check from", tMissed) { tMissed = it; st2.missedOutCheckFromMin = it }
         SoftSwitchRow("Weekly report (Saturday)", null, m3) { m3 = it; st2.remindWeekly = it }
+        TimeRow("Weekly report from", tWeekly) { tWeekly = it; st2.weeklyReportFromMin = it }
+        TimeRow("\"No lunch yet\" reminder from", tNoLunch) { tNoLunch = it; st2.noLunchReminderFromMin = it }
+        TimeRow("Unused lunch is deducted at", tDeduct) { tDeduct = it; st2.lunchDeductAtMin = it }
         SoftSwitchRow("Monthly summary (1st)", null, m4) { m4 = it; st2.remindMonthly = it }
         Text("Reports with pay or permission details stay hidden on the lock screen until you unlock.",
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -262,5 +272,19 @@ private fun MoreOptionsCard() {
         SoftField("Travel claim rate (\u20B9 per km, for On duty trips)", rate) { v ->
             rate = v.filter { it.isDigit() || it == '.' }; st.kmRate = rate.toFloatOrNull() ?: 0f
         }
+    }
+}
+
+private fun clock12Min(m: Int) = "%d:%02d %s".format(if ((m / 60) % 12 == 0) 12 else (m / 60) % 12, m % 60, if (m < 720) "AM" else "PM")
+
+/** A label with a time button that opens the system time picker. */
+@Composable
+private fun TimeRow(label: String, minutes: Int, onPicked: (Int) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Soft.colors.textSecondary)
+        androidx.compose.material3.TextButton(onClick = {
+            android.app.TimePickerDialog(ctx, { _, h, m -> onPicked(h * 60 + m) }, minutes / 60, minutes % 60, false).show()
+        }) { Text(clock12Min(minutes)) }
     }
 }

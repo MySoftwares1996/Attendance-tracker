@@ -133,8 +133,8 @@ fun PermissionDialog(day: LocalDate, onDismiss: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
                     if (minutes > 0 && left - minutes <= 0) Text("\u26A0 This uses the last of your permission for this month.",
                         style = MaterialTheme.typography.bodySmall, color = c.danger)
-                    val hist = remember { AttendanceController.permissionHistory(java.time.YearMonth.from(day)) +
-                        AttendanceController.permissionHistory(java.time.YearMonth.from(day).minusMonths(1)) }
+                    val hist = rememberInBackground(day) { AttendanceController.permissionHistory(java.time.YearMonth.from(day)) +
+                        AttendanceController.permissionHistory(java.time.YearMonth.from(day).minusMonths(1)) } ?: emptyList()
                     if (hist.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
                         Text("History", style = MaterialTheme.typography.labelMedium, color = c.accent)

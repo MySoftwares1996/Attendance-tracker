@@ -176,6 +176,20 @@ class SettingsRepository(context: Context) {
         get() = prefs.getInt("lunchDeductAt", 16 * 60)
         set(v) = prefs.edit().putInt("lunchDeductAt", v.coerceIn(0, 24 * 60)).apply()
 
+    /** Reminder times (minutes after midnight); defaults come from [com.attendance.tracker.core.Rules]. */
+    var morningCheckFromMin: Int
+        get() = prefs.getInt("morningCheckFrom", com.attendance.tracker.core.Rules.MORNING_CHECK_FROM_MIN)
+        set(v) = prefs.edit().putInt("morningCheckFrom", v.coerceIn(0, 12 * 60)).apply()
+    var noLunchReminderFromMin: Int
+        get() = prefs.getInt("noLunchRemindFrom", com.attendance.tracker.core.Rules.NO_LUNCH_REMINDER_FROM_MIN)
+        set(v) = prefs.edit().putInt("noLunchRemindFrom", v.coerceIn(0, 24 * 60)).apply()
+    var missedOutCheckFromMin: Int
+        get() = prefs.getInt("missedOutFrom", com.attendance.tracker.core.Rules.MISSED_OUT_CHECK_FROM_MIN)
+        set(v) = prefs.edit().putInt("missedOutFrom", v.coerceIn(0, 12 * 60)).apply()
+    var weeklyReportFromMin: Int
+        get() = prefs.getInt("weeklyReportFrom", com.attendance.tracker.core.Rules.WEEKLY_REPORT_SATURDAY_FROM_MIN)
+        set(v) = prefs.edit().putInt("weeklyReportFrom", v.coerceIn(0, 24 * 60 - 1)).apply()
+
     /** Ring an alarm when you leave before your net hours are complete. */
     var earlyLeaveAlarm: Boolean get() = flag("earlyLeaveAlarm"); set(v) = setFlag("earlyLeaveAlarm", v)
 

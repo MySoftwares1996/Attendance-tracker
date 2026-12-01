@@ -1,6 +1,7 @@
 package com.attendance.tracker.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,5 +42,14 @@ class PlanningTest {
         assertEquals("Short by 0h 52m", Regularisation.issue(false, true, true, t - 52 * 60, t, 0))
         assertEquals("Manual punch", Regularisation.issue(false, true, true, t, t, 1))
         assertNull(Regularisation.issue(false, true, true, t + 60, t, 0))
+    }
+
+    @Test fun paidHalfDayLeaveLosesNoPay() {
+        assertTrue(LeaveNote.isPaidHalfDay("HALF_DAY", LeaveNote.format("CL", true, "dentist")))
+        assertTrue(LeaveNote.isPaidHalfDay("HALF_DAY", LeaveNote.format("SL", true, "")))
+        // Unpaid half day, an unlabelled half day, and other marks are not paid half-day leave.
+        assertFalse(LeaveNote.isPaidHalfDay("HALF_DAY", LeaveNote.format("LOP", true, "")))
+        assertFalse(LeaveNote.isPaidHalfDay("HALF_DAY", null))
+        assertFalse(LeaveNote.isPaidHalfDay("LEAVE", LeaveNote.format("CL", false, "")))
     }
 }

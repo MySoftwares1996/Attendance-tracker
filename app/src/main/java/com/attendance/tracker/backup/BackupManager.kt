@@ -44,6 +44,19 @@ object BackupManager {
     data class Info(val createdAt: Long, val events: Int, val durations: Int, val marks: Int, val settings: Int,
                     val hasOffice: Boolean, val gates: Int, val verified: Boolean)
 
+    /**
+     * Optional password for the backup file that leaves the phone (on-phone copies stay plain: they never
+     * leave the app's private storage). Kept in app-private storage so the automatic backups can use it.
+     */
+    private fun storedPassword(ctx: Context): String? =
+        ctx.getSharedPreferences(META, Context.MODE_PRIVATE).getString("pw", null)?.takeIf { it.isNotEmpty() }
+    fun hasPassword(ctx: Context): Boolean = storedPassword(ctx) != null
+    fun setPassword(ctx: Context, password: String?) {
+        ctx.getSharedPreferences(META, Context.MODE_PRIVATE).edit().apply {
+            if (password.isNullOrEmpty()) remove("pw") else putString("pw", password)
+        }.apply()
+    }
+
     fun backupUri(ctx: Context): Uri? = ctx.getSharedPreferences(META, Context.MODE_PRIVATE).getString("uri", null)?.let(Uri::parse)
     fun lastBackupMs(ctx: Context): Long = ctx.getSharedPreferences(META, Context.MODE_PRIVATE).getLong("last", 0L)
     fun lastLocalMs(ctx: Context): Long = localCopies(ctx).firstOrNull()?.lastModified() ?: 0L
@@ -79,11 +92,12 @@ object BackupManager {
             dir.listFiles { f -> f.name.startsWith("auto-") }.orEmpty().sortedByDescending { it.name }.drop(KEEP_LOCAL).forEach { it.delete() }
         }
         val uri = backupUri(ctx) ?: return false
+        val outText = storedPassword(ctx)?.let { com.attendance.tracker.core.BackupCrypto.encrypt(text, it) } ?: text
         return runCatching {
-            ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()); it.flush() }
+            ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(outText.toByteArray()); it.flush() }
             // Read it back: the file must be complete and match.
             val back = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
-            check(back == text) { "verify failed" }
+            check(back == outText) { "verify failed" }
             ctx.getSharedPreferences(META, Context.MODE_PRIVATE).edit().putLong("last", System.currentTimeMillis()).apply()
         }.isSuccess
     }
@@ -129,7 +143,11 @@ object BackupManager {
     private class Parsed(val createdAt: Long, val prefs: Map<String, JSONObject>, val events: List<JSONArray>,
                          val durations: List<JSONArray>, val marks: List<JSONArray>, val verified: Boolean)
 
-    private fun parse(text: String): Parsed {
+    private fun parse(rawText: String, password: String? = null): Parsed {
+        val text = if (com.attendance.tracker.core.BackupCrypto.isEncrypted(rawText)) {
+            check(password != null) { com.attendance.tracker.core.BackupCrypto.NEEDS_PASSWORD }
+            com.attendance.tracker.core.BackupCrypto.decrypt(rawText, password)
+        } else rawText
         val json = runCatching { JSONObject(text) }.getOrElse { error("This file is damaged or incomplete (not valid JSON).") }
         check(json.optString("app") == "attendance-tracker") { "That isn't an Attendance Tracker backup." }
         val format = json.optInt("format", 1)
@@ -163,19 +181,20 @@ object BackupManager {
     }
 
     /** Reads and checks a backup without changing anything. */
-    fun inspect(ctx: Context, uri: Uri): Result<Info> = runCatching { infoOf(parse(read(ctx, uri))) }
+    fun inspect(ctx: Context, uri: Uri, password: String? = null): Result<Info> =
+        runCatching { infoOf(parse(read(ctx, uri), password ?: storedPassword(ctx))) }
     fun inspect(file: File): Result<Info> = runCatching { infoOf(parse(file.readText())) }
 
     /** Replaces everything with the backup's content. Returns an error message or null. */
-    fun restore(ctx: Context, uri: Uri): String? =
-        runCatching { read(ctx, uri) }.fold({ restoreText(ctx, it, saveCurrent = true) }, { "Couldn't read that file." })
+    fun restore(ctx: Context, uri: Uri, password: String? = null): String? =
+        runCatching { read(ctx, uri) }.fold({ restoreText(ctx, it, saveCurrent = true, password = password) }, { "Couldn't read that file." })
 
     fun restore(ctx: Context, file: File, saveCurrent: Boolean = true): String? =
         runCatching { file.readText() }.fold({ restoreText(ctx, it, saveCurrent) }, { "Couldn't read that copy." })
 
     @Synchronized
-    private fun restoreText(ctx: Context, text: String, saveCurrent: Boolean): String? {
-        val parsed = runCatching { parse(text) }.getOrElse { return it.message ?: "Invalid backup." }
+    private fun restoreText(ctx: Context, text: String, saveCurrent: Boolean, password: String? = null): String? {
+        val parsed = runCatching { parse(text, password ?: storedPassword(ctx)) }.getOrElse { return it.message ?: "Invalid backup." }
         // 1. Keep a copy of what's on the phone now, so the restore can always be undone.
         val safety = export(ctx).toString()
         if (saveCurrent) runCatching {

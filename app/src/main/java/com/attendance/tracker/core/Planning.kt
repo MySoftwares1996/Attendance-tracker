@@ -40,6 +40,10 @@ object LeaveNote {
         return Parsed(head.substringBefore(":"), head.endsWith(":H"), note.substringAfter(" · ", "").trim())
     }
 
+    /** A half-day mark that is paid leave (CL / SL / EL / comp-off): no loss of pay. Unpaid (LOP) or unlabelled half days do lose pay. */
+    fun isPaidHalfDay(mark: String, note: String?): Boolean =
+        mark == DayMark.HALF_DAY.name && parse(note)?.let { it.code != "LOP" } == true
+
     /** Days used: half days count 0.5. */
     fun used(days: List<Parsed>): Map<String, Double> = days.groupBy { it.code }.mapValues { (_, l) -> l.sumOf { if (it.half) 0.5 else 1.0 } }
 }
