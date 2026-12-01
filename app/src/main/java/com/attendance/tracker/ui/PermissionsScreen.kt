@@ -127,8 +127,7 @@ fun PermissionsScreen(status: PermissionStatus, onChanged: () -> Unit, onContinu
     fun askBattery() = openSafely(PermissionsManager.batteryIntent(ctx), Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
     fun askUnused() = openSafely(PermissionsManager.unusedAppIntent(ctx), PermissionsManager.appSettingsIntent(ctx))
     fun askAutostart() {
-        PermissionsManager.openAutostartSettings(ctx)
-        PermissionsManager.setAutostartConfirmed(ctx)
+        if (PermissionsManager.openAutostartSettings(ctx)) PermissionsManager.setAutostartConfirmed(ctx)
         onChanged()
     }
 

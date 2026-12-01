@@ -243,7 +243,7 @@ internal fun HealthStep(open: (Page) -> Unit) {
             com.attendance.tracker.health.Fix.BATTERY -> go(pm.batteryIntent(ctx))
             com.attendance.tracker.health.Fix.NOTIFICATIONS -> go(pm.notificationSettingsIntent(ctx))
             com.attendance.tracker.health.Fix.UNUSED -> go(pm.unusedAppIntent(ctx))
-            com.attendance.tracker.health.Fix.AUTOSTART -> { pm.openAutostartSettings(ctx); pm.setAutostartConfirmed(ctx) }
+            com.attendance.tracker.health.Fix.AUTOSTART -> { if (pm.openAutostartSettings(ctx)) pm.setAutostartConfirmed(ctx) }
             com.attendance.tracker.health.Fix.OFFICE -> open(Page.OFFICE)
             com.attendance.tracker.health.Fix.GATES -> open(Page.GATES)
             com.attendance.tracker.health.Fix.DATE_SETTINGS -> go(android.content.Intent(android.provider.Settings.ACTION_DATE_SETTINGS))

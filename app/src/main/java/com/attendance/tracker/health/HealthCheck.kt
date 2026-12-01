@@ -106,7 +106,8 @@ object HealthCheck {
         val blockedTimes = week.filter { it.type == EventType.TRACKING && it.detail.startsWith("Tracking blocked") }.map { it.timeMs }
         val ackMs = s.gapsAcknowledgedMs
         val gapEvents = week.filter { it.timeMs >= now - 7 * 86_400_000L && it.timeMs > ackMs && it.type == EventType.TRACKING &&
-            it.detail.startsWith("No tracking from") && !it.detail.contains("location was turned off") }
+            it.detail.startsWith("No tracking from") && !it.detail.contains("location was turned off") &&
+                !it.detail.contains("phone restarted") && !it.detail.contains("app was updated") }
             .filterNot { e ->
                 // Older gaps (recorded before this was told apart): skip if you had turned location off
                 // just before or during the gap — that's not the app being stopped.
@@ -125,12 +126,14 @@ object HealthCheck {
                 .format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM"))
             d + " " + e.detail.removePrefix("No tracking from ").substringBefore(" \u2014").replace(" to ", "\u2013")
         }
-        c += when (gaps) {
-            0 -> Check("Last 7 days", "No tracking gaps", Level.OK)
-            in 1..2 -> Check("Last 7 days", "$gaps tracking gap${if (gaps > 1) "s" else ""} ($whenTxt) — the phone paused the app, often battery saver at low charge", Level.WARN,
-                if (p.batteryUnrestricted) Fix.ACK_GAPS else Fix.BATTERY)
-            else -> Check("Last 7 days", "$gaps tracking gaps — battery or autostart settings are stopping the app", Level.FAIL,
-                if (!p.batteryUnrestricted) Fix.BATTERY else if (p.autostartNeeded) Fix.AUTOSTART else Fix.ACK_GAPS)
+        // Battery and Autostart are fine (or this phone has no Autostart screen): the gaps weren't caused by a setting you can change.
+        val settingsFine = p.batteryUnrestricted && (!p.autostartNeeded || p.autostartConfirmed)
+        c += when {
+            gaps == 0 -> Check("Last 7 days", "No tracking gaps", Level.OK)
+            settingsFine -> Check("Last 7 days",
+                "$gaps pause${if (gaps > 1) "s" else ""} ($whenTxt). Battery and autostart are set correctly, so this was the phone's own power saving — nothing to fix. Punches made after a pause are marked approximate.",
+                Level.TIP, Fix.ACK_GAPS)
+            else -> gapProblem(gaps, whenTxt, p)
         }
 
         // Trust
@@ -142,6 +145,14 @@ object HealthCheck {
         val points = scored.sumOf { when (it.level) { Level.OK -> 2; Level.WARN -> 1; else -> 0 }.toInt() }
         val score = if (scored.isEmpty()) 100 else (points * 100) / (scored.size * 2)
         return HealthReport(score, c)
+    }
+
+    /** Gaps while a setting that can cause them is still wrong: say which one to change. */
+    private fun gapProblem(gaps: Int, whenTxt: String, p: com.attendance.tracker.permissions.PermissionStatus): Check = when {
+        !p.batteryUnrestricted -> Check("Last 7 days", "$gaps tracking gap${if (gaps > 1) "s" else ""} ($whenTxt) — battery restrictions are stopping the app",
+            if (gaps > 2) Level.FAIL else Level.WARN, Fix.BATTERY)
+        else -> Check("Last 7 days", "$gaps tracking gap${if (gaps > 1) "s" else ""} ($whenTxt) — Autostart is not set for this phone",
+            if (gaps > 2) Level.FAIL else Level.WARN, Fix.AUTOSTART)
     }
 
     /** A plain-text diagnostics file the user can send for support. */

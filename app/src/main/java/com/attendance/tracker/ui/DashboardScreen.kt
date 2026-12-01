@@ -298,10 +298,10 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
             NoticeCard(painterResource(R.drawable.ic_gate), "Allow \u201cPhysical activity\u201d so the gate punch happens the moment you walk out", "Allow",
                 c.accent, c.accentSoft) { motionLauncher.launch(android.Manifest.permission.ACTIVITY_RECOGNITION) }
         }
-        if (PermissionsManager.autostartNeeded() && !PermissionsManager.autostartConfirmed(ctx) && permTick >= 0) {
+        if (PermissionsManager.autostartNeeded(ctx) && !PermissionsManager.autostartConfirmed(ctx) && permTick >= 0) {
             NoticeCard(painterResource(R.drawable.ic_system_update), "Turn on Autostart so your phone never stops auto-punch", "Open",
                 c.warning, c.warningSoft) {
-                PermissionsManager.openAutostartSettings(ctx); PermissionsManager.setAutostartConfirmed(ctx); permTick++
+                if (PermissionsManager.openAutostartSettings(ctx)) PermissionsManager.setAutostartConfirmed(ctx); permTick++
             }
         }
 

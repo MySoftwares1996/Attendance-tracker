@@ -370,9 +370,13 @@ object AttendanceController {
             val f = { ms: Long -> LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), zone()).let { "%02d:%02d".format(it.hour, it.minute) } }
             // You turned phone location off during the gap: that's not the app being stopped.
             val locationOff = db.events(prev, nowMs + 1).any { it.type == EventType.TRACKING && it.detail.startsWith("Tracking blocked") }
+            val restarted = db.events(prev, nowMs + 1).firstOrNull { it.type == EventType.TRACKING &&
+                (it.detail == "Phone restarted" || it.detail == "App updated") }?.detail
             db.insertEvent(nowMs, EventType.TRACKING,
                 "No tracking from ${f(prev)} to ${f(nowMs)}" + when {
                     locationOff -> " — phone location was turned off"
+                    restarted == "App updated" -> " — app was updated"
+                    restarted == "Phone restarted" -> " — phone restarted"
                     resumed -> " — phone stopped the app; restarted automatically"
                     else -> " — phone was asleep"
                 })

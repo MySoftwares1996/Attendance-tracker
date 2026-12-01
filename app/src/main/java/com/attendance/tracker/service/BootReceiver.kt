@@ -12,6 +12,11 @@ class BootReceiver : BroadcastReceiver() {
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED &&
             action != "android.intent.action.QUICKBOOT_POWERON" && action != "com.htc.intent.action.QUICKBOOT_POWERON"
         ) return
+        // A restart or update stops the app on purpose: note it so the gap that follows isn't blamed on battery settings.
+        if (action != null && AttendanceController.settings.trackingEnabled) runCatching {
+            AttendanceController.db.insertEvent(System.currentTimeMillis(), com.attendance.tracker.data.EventType.TRACKING,
+                if (action == Intent.ACTION_MY_PACKAGE_REPLACED) "App updated" else "Phone restarted")
+        }
         WatchdogWorker.schedule(context)
         if (AttendanceController.settings.trackingEnabled && AttendanceController.hasFineLocation(context)) {
             GeofenceManager.register(context)
