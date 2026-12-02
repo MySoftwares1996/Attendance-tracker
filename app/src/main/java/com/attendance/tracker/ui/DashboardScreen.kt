@@ -202,6 +202,8 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
     val live = liveDay(now, plan, st.today.timeline, dayDone = st.status == WorkStatus.DAY_COMPLETE)
     // 30 days of punches: read off the main thread so the screen never waits on the database.
     val stats = rememberCachedInBackground("stats", st.today.punches.size, now / 60_000) { AttendanceController.workedStats(now) }
+    // This month's days (worked time per day): read off the main thread, last value shown at once.
+    val monthReport = rememberCachedInBackground("monthReport", st.today.punches.size, now / 60_000) { com.attendance.tracker.report.MonthReports.build(java.time.YearMonth.now()) }
     val usualArrival = rememberCachedInBackground("usualArrival", LocalDate.now()) { AttendanceController.usualArrivalMin() }
     val commute = rememberCachedInBackground("commute-${LocalDate.now()}", st.today.punches.size, LocalDate.now()) { AttendanceController.commute(LocalDate.now()) }
 
@@ -427,7 +429,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
         // ── smart "leave now?" (last 30 min before logout) ──
         LeaveNowCard(st, plan, live, now)
 
-        if (stats != null) LiveAnalysis(live, plan, st, stats, usualArrival, commute, settings.schedule.maxLunchMinutes, settings.schedule.workDays)
+        if (stats != null) LiveAnalysis(live, plan, st, stats, usualArrival, commute, monthReport, settings.schedule.maxLunchMinutes, settings.schedule.workDays)
 
         // ── punches ──
         PunchesCard(st.today.punches, now) { punchOpen = true }
@@ -568,7 +570,7 @@ private fun kindLabel(k: DayTimeline.Kind) = when (k) {
 @Composable
 private fun LiveAnalysis(
     live: LiveDay, plan: DayPlan?, st: com.attendance.tracker.LiveState, stats: AttendanceController.WorkedStats,
-    usualArrival: Int?, commute: Pair<Long, Long>?, maxLunchMin: Int, workDays: Set<java.time.DayOfWeek>,
+    usualArrival: Int?, commute: Pair<Long, Long>?, monthReport: com.attendance.tracker.report.MonthReport?, maxLunchMin: Int, workDays: Set<java.time.DayOfWeek>,
 ) {
     val c = Soft.colors
     SoftCard {
@@ -675,12 +677,19 @@ private fun LiveAnalysis(
                     if (left == 0) c.danger else Color(0xFF0E8C8C)) { permDialog = true }
             }
         }
-        val monday = LocalDate.now().minusDays((LocalDate.now().dayOfWeek.value - 1).toLong())
-        val week = stats.last7.filter { !it.first.isBefore(monday) }
-        val weekWorked = week.sumOf { it.second }
-        val weekTarget = week.count { it.first.dayOfWeek in workDays } * stats.targetSec
-        if (weekTarget > 0) tiles += Tile("\uD83D\uDCC8", "This week", fmtDuration(weekWorked),
-            "of ${fmtDuration(weekTarget)} \u00b7 ${weekWorked * 100 / weekTarget}%", c.accent)
+        // This month so far: time worked against the net target for every working day up to today
+        // (weekly offs, holidays and leave have no target; a half day has half).
+        monthReport?.let { r ->
+            val todayD = LocalDate.now()
+            val upToToday = r.days.filter { !it.date.isAfter(todayD) }
+            val monthWorked = upToToday.sumOf { it.workedSec }
+            val monthTarget = upToToday.sumOf { d ->
+                val working = d.date.dayOfWeek in workDays && d.holiday == null && d.mark?.fullDayOff != true
+                if (!working) 0L else if (d.mark == com.attendance.tracker.core.DayMark.HALF_DAY) stats.targetSec / 2 else stats.targetSec
+            }
+            if (monthTarget > 0) tiles += Tile("\uD83D\uDCC8", "This month", fmtDuration(monthWorked),
+                "of ${fmtDuration(monthTarget)} \u00b7 ${monthWorked * 100 / monthTarget}%", c.accent)
+        }
         val balance = rememberCachedInBackground("weekBalance", LocalDate.now(), st.today.punches.size) { AttendanceController.weekBalanceSec() } ?: 0L
         if (kotlin.math.abs(balance) >= 60) {
             val end = plan?.expectedEnd
