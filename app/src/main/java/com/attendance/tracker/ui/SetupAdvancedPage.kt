@@ -118,15 +118,13 @@ internal fun AdvancedStep(s: AppSettings) {
         var a2 by remember { mutableStateOf(st.remindBeforeLogout) }
         var a3 by remember { mutableStateOf(st.remindHoursDone) }
         var a4 by remember { mutableStateOf(st.remindLunchOver) }
-        SoftSwitchRow("Ask \u201cWas this lunch?\u201d after a break", null, a1) { a1 = it; st.autoLunch = it }
+        SoftSwitchRow("Count a midday outing as lunch automatically", "Official work? Tap the OUT punch to mark it On duty", a1) { a1 = it; st.autoLunch = it }
         SoftSwitchRow("Remind 15 min before logout", null, a2) { a2 = it; st.remindBeforeLogout = it }
         SoftSwitchRow("Tell me when hours are complete", null, a3) { a3 = it; st.remindHoursDone = it }
         SoftSwitchRow("Lunch reminders", null, a4) { a4 = it; st.remindLunchOver = it }
-        var a5 by remember { mutableStateOf(st.askDuty) }
         var a6 by remember { mutableStateOf(st.autoSummary) }
         var early by remember { mutableStateOf(st.earlyLeaveAlarm) }
         SoftSwitchRow("Alarm if I leave early", null, early) { early = it; st.earlyLeaveAlarm = it }
-        SoftSwitchRow("Ask \u201cOfficial work?\u201d when I go out", null, a5) { a5 = it; st.askDuty = it }
         SoftSwitchRow("End-of-day summary", null, a6) { a6 = it; st.autoSummary = it }
     }
     SoftCard {

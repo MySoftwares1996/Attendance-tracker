@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -334,7 +335,7 @@ fun EditPunchDialog(e: com.attendance.tracker.data.AttendanceEvent, onDismiss: (
         onDismissRequest = onDismiss,
         title = { Text("Change ${if (e.type == com.attendance.tracker.data.EventType.CHECK_IN) "IN" else "OUT"} time") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Recorded at ${clk(t0.hour * 60 + t0.minute)} on ${day.format(dayTitle)}.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
                 Column(Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.accentSoft)
                     .pressScale { TimePickerDialog(ctx, { _, h, m -> minutes = h * 60 + m }, minutes / 60, minutes % 60, false).show() }.padding(16.dp)) {
@@ -344,6 +345,33 @@ fun EditPunchDialog(e: com.attendance.tracker.data.AttendanceEvent, onDismiss: (
                 OutlinedTextField(reason, { reason = it }, label = { Text("Reason (optional)") }, modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp), maxLines = 2)
                 Text("Pick the correct time and tap Save. The original time is kept in the record as \u201cEdited from \u2026\u201d.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                // An outing is lunch / personal by default. If this one was official work, mark it here.
+                val outing = remember(e.id) { AttendanceController.outingFor(e) }
+                if (outing != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text("This outing", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+                    var onDuty by remember(e.id) { mutableStateOf(outing.onDuty) }
+                    var picking by remember(e.id) { mutableStateOf(false) }
+                    if (onDuty) {
+                        Text("On duty \u2713 \u00b7 counts as worked hours. Tap to change it back to lunch / personal.",
+                            Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.accentSoft).pressScale {
+                                AttendanceController.markOutingPersonal(e); onDuty = false
+                                Toast.makeText(ctx, "Back to lunch / personal", Toast.LENGTH_SHORT).show()
+                            }.padding(14.dp), style = MaterialTheme.typography.bodyMedium, color = c.accent)
+                    } else if (!picking) {
+                        Text("Lunch / personal \u00b7 tap if this was official work",
+                            Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.cardMuted).pressScale { picking = true }.padding(14.dp),
+                            style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                    } else {
+                        listOf("Client visit", "Bank", "Site work", "Training", "Delivery", "Other official work").forEach { r ->
+                            Text(r, Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.cardMuted).pressScale {
+                                val ok = AttendanceController.markOutingOnDuty(e, r)
+                                Toast.makeText(ctx, if (ok) "Marked On duty \u00b7 $r" else "Couldn't mark this outing", Toast.LENGTH_SHORT).show()
+                                if (ok) { onDuty = true; picking = false }
+                            }.padding(12.dp), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                        }
+                    }
+                }
             }
         },
         confirmButton = {

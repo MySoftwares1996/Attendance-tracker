@@ -362,22 +362,6 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
                 onNo = { if (use > 0) dutyOpen = true else AttendanceController.dismissPendingDuty() },
             )
         }
-        if (early == null) st.pendingDutyOut?.let { outMs ->
-            QuestionCard(
-                title = "You left at ${clock12(outMs)} · official work?",
-                text = "On duty time counts as worked hours.",
-                yes = "On duty", no = "Lunch / personal", tint = Color(0xFF6A4FE8),
-                onYes = { dutyOpen = true }, onNo = { AttendanceController.dismissPendingDuty() },
-            )
-        }
-        st.pendingLunch?.let { (outMs, inMs) ->
-            QuestionCard(
-                title = "Were you at lunch?",
-                text = "Out ${clock12(outMs)} → back ${clock12(inMs)} (${(inMs - outMs) / 60_000} min)",
-                yes = "Yes, lunch", no = "No, work", tint = c.warning,
-                onYes = { AttendanceController.confirmPendingLunch() }, onNo = { AttendanceController.dismissPendingLunch() },
-            )
-        }
 
         // ── live hero ──
         LiveHero(st.status, st.trackingOn, settings.office?.name, plan, live, st.today.punches.firstOrNull { it.type == EventType.CHECK_IN }?.timeMs)

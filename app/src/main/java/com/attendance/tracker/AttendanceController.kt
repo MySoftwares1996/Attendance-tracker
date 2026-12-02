@@ -240,7 +240,7 @@ object AttendanceController {
                             db.insertEvent(t.atMs, EventType.CHECK_OUT, "Left ${s.office?.name}$gateTxt$gapTxt${trustStamp()}",
                                 sample.lat, sample.lng, sample.accuracyM)
                             punchAlert(false, t.atMs, t.gate?.name, t.gapBeforeSec >= GAP_NOTE_SEC)
-                            if (!maybeEarlyLeaveAlarm(t.atMs)) maybeAskDuty(t.atMs)
+                            maybeEarlyLeaveAlarm(t.atMs)
                         }
                         Presence.UNKNOWN -> Unit
                     }
@@ -589,6 +589,56 @@ object AttendanceController {
         refresh()
     }
 
+    /** What an OUT punch's outing looks like: when you came back (if you did) and whether it is marked On duty. */
+    data class Outing(val outMs: Long, val inMs: Long?, val onDuty: Boolean)
+
+    fun outingFor(out: com.attendance.tracker.data.AttendanceEvent): Outing? {
+        if (out.type != EventType.CHECK_OUT) return null
+        val day = LocalDateTime.ofInstant(Instant.ofEpochMilli(out.timeMs), zone()).toLocalDate()
+        val ev = db.events(out.timeMs, day.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli())
+        val nextIn = ev.firstOrNull { it.type == EventType.CHECK_IN && it.timeMs > out.timeMs }?.timeMs
+        val end = nextIn ?: Long.MAX_VALUE
+        val duty = ev.any { (it.type == EventType.DUTY_START || it.type == EventType.DUTY_END) && it.timeMs in out.timeMs..end } ||
+            (settings.dutyStartMs > 0 && settings.dutyStartMs in out.timeMs..end)
+        return Outing(out.timeMs, nextIn, duty)
+    }
+
+    /** Counts this outing as official work: the time out counts as worked hours. (Outings are lunch by default.) */
+    @Synchronized
+    fun markOutingOnDuty(out: com.attendance.tracker.data.AttendanceEvent, reason: String): Boolean {
+        val o = outingFor(out) ?: return false
+        if (o.onDuty) return true
+        val end = o.inMs
+        // The lunch recorded for this outing would take priority over duty: remove it.
+        db.events(out.timeMs, (end ?: out.timeMs) + 1).filter { (it.type == EventType.LUNCH_START || it.type == EventType.LUNCH_END) && it.timeMs in out.timeMs..(end ?: out.timeMs) }
+            .forEach { db.deleteEvent(it.id) }
+        if (end == null) {
+            // Still out (today): on duty from the OUT until you come back.
+            if (LocalDate.now() != LocalDateTime.ofInstant(Instant.ofEpochMilli(out.timeMs), zone()).toLocalDate()) return false
+            settings.lunch = LunchState()
+            startDuty(reason, out.timeMs)
+            return true
+        }
+        db.insertEvent(out.timeMs, EventType.DUTY_START, "On duty \u00b7 $reason")
+        db.insertEvent(end, EventType.DUTY_END, "Back from duty \u00b7 $reason \u00b7 ${(end - out.timeMs) / 60_000} min counted as work")
+        refresh()
+        return true
+    }
+
+    /** Back to the default: this outing is lunch / personal time again. */
+    @Synchronized
+    fun markOutingPersonal(out: com.attendance.tracker.data.AttendanceEvent) {
+        val o = outingFor(out) ?: return
+        val end = o.inMs ?: Long.MAX_VALUE
+        db.events(out.timeMs, if (end == Long.MAX_VALUE) System.currentTimeMillis() + 1 else end + 1)
+            .filter { (it.type == EventType.DUTY_START || it.type == EventType.DUTY_END) && it.timeMs in out.timeMs..end }
+            .forEach { db.deleteEvent(it.id) }
+        if (settings.dutyStartMs > 0 && settings.dutyStartMs in out.timeMs..end) {
+            settings.dutyStartMs = 0L; settings.dutyMeters = 0f; dutyLast = null
+        }
+        refresh()
+    }
+
     fun deleteManualPunch(e: com.attendance.tracker.data.AttendanceEvent) {
         if (e.detail.startsWith(MANUAL_PREFIX)) { db.deleteEvent(e.id); refresh() }
     }
@@ -623,31 +673,10 @@ object AttendanceController {
         if (gapMin !in com.attendance.tracker.core.Rules.AUTO_LUNCH_MIN_GAP_MIN..com.attendance.tracker.core.Rules.AUTO_LUNCH_MAX_GAP_MIN ||
             outMin !in com.attendance.tracker.core.Rules.AUTO_LUNCH_OUT_FROM_MIN..com.attendance.tracker.core.Rules.AUTO_LUNCH_OUT_TO_MIN) return
         if (lunchTakenSec(day, inMs) >= allowance) return
-        settings.pendingLunchOut = lastOut.timeMs
-        settings.pendingLunchIn = inMs
-        askLunch(lastOut.timeMs, inMs)
-    }
-
-    private fun askLunch(outMs: Long, inMs: Long) {
-        val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        fun action(a: String, req: Int) = PendingIntent.getBroadcast(
-            app, req, Intent(app, LunchActionReceiver::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE
-        )
-        val open = PendingIntent.getActivity(app, 6, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        runCatching {
-            nm.notify(
-                LUNCH_ASK_ID,
-                NotificationCompat.Builder(app, AttendanceApp.CHANNEL_REMINDERS)
-                    .setSmallIcon(R.drawable.ic_notification)
-                    .setContentTitle("Back at ${clock(inMs)} \u00b7 were you at lunch?")
-                    .setContentText("Out ${clock(outMs)} \u2192 In ${clock(inMs)} (${(inMs - outMs) / 60_000} min)")
-                    .addAction(0, "Yes, lunch", action(LunchActionReceiver.YES, 61))
-                    .addAction(0, "No, work", action(LunchActionReceiver.NO, 62))
-                    .setContentIntent(open)
-                    .setAutoCancel(true)
-                    .build()
-            )
-        }
+        // Default: a midday outing like this is lunch. No question; it is recorded so the timeline says Lunch.
+        // If it was official work, tap the OUT punch and mark it On duty.
+        db.insertEvent(lastOut.timeMs, EventType.LUNCH_START, "Lunch (auto-detected)")
+        db.insertEvent(inMs, EventType.LUNCH_END, "Lunch ended after $gapMin min (auto-detected)")
     }
 
     /** "Yes, lunch": record the break as lunch (extra minutes extend logout). */
@@ -1125,34 +1154,6 @@ object AttendanceController {
 
     private fun cancelEarlyLeave() {
         (app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(EARLY_LEAVE_ID)
-    }
-
-    private fun maybeAskDuty(outMs: Long) {
-        if (!settings.askDuty || settings.lunch.active || settings.dutyStartMs > 0) return
-        val p = plan(outMs)
-        val now = LocalDateTime.ofInstant(Instant.ofEpochMilli(outMs), zone())
-        val end = p.expectedEnd ?: return
-        if (!p.workDay || p.dayOff != null || p.start == null || now >= end) return
-        // Net hours already complete: leaving now isn't "leaving during work", so there's nothing to classify.
-        val day = now.toLocalDate()
-        val ev = db.events(day.atStartOfDay(zone()).toInstant().toEpochMilli(), day.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli())
-        if (netWorkedSec(ev, outMs, day) >= netTargetSec(day)) return
-        settings.pendingDutyOutMs = outMs
-        val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        fun action(a: String, req: Int) = PendingIntent.getBroadcast(
-            app, req, Intent(app, DutyActionReceiver::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE
-        )
-        runCatching {
-            nm.notify(DUTY_ASK_ID, NotificationCompat.Builder(app, AttendanceApp.CHANNEL_REMINDERS)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("You left at ${clock(outMs)} \u00b7 official work?")
-                .setContentText("On duty time counts as worked hours.")
-                .addAction(0, "On duty", action(DutyActionReceiver.ON_DUTY, 71))
-                .addAction(0, "Lunch / personal", action(DutyActionReceiver.PERSONAL, 72))
-                .setContentIntent(PendingIntent.getActivity(app, 8, Intent(app, com.attendance.tracker.ui.MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-                .setAutoCancel(true).build())
-        }
-        refresh()
     }
 
     /** Start on-duty now, or from the pending OUT time if there is one. */
