@@ -31,6 +31,11 @@ object Rules {
     /** A gap between ticks longer than this is not counted as time (a frozen service). */
     const val MAX_TICK_GAP_SEC = 5 * 60L
 
+    // ---- False OUT (GPS drift near the gate) ----
+    /** An OUT followed by an IN within this long, never getting beyond [GLITCH_MAX_BEYOND_M], is treated as drift. */
+    const val GLITCH_MAX_GAP_MS = 4 * 60_000L
+    const val GLITCH_MAX_BEYOND_M = 40.0
+
     // ---- Home / commute ----
     const val HOME_ARRIVE_M = 120.0
     const val HOME_LEAVE_M = 250.0

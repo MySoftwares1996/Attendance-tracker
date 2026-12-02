@@ -136,12 +136,12 @@ class PresenceEngineTest {
         // Walk through the gate and just outside (edge ~30 m).
         e.process(LocationSample(gate.lat, gate.lng, 8f, t), office, cfg, t)
         var tr: PresenceEngine.Transition? = null
-        repeat(2) {
+        repeat(4) {
             t += 5_000
             val r = e.process(at(130.0, 8f, t), office, cfg, t) as PresenceEngine.Result.Accepted
             tr = r.transition ?: tr
         }
-        assertEquals(Presence.OUTSIDE, tr?.to)   // two readings after the gate are enough
+        assertEquals(Presence.OUTSIDE, tr?.to)   // a few seconds outside after the gate are enough
         assertEquals(0L, tr!!.atMs)              // timed at the gate
     }
 
@@ -316,12 +316,40 @@ class PresenceEngineTest {
         fun north(m: Double, t: Long) = LocationSample(g.lat + m / 111_195.0, g.lng, 25f, t)
         val e = PresenceEngine(Presence.INSIDE)
         var tr: PresenceEngine.Transition? = null
-        listOf(0.0 to 0L, 12.0 to 10_000L, 24.0 to 20_000L, 36.0 to 30_000L, 48.0 to 40_000L).forEach { (m, t) ->
+        listOf(0.0 to 0L, 12.0 to 10_000L, 24.0 to 20_000L, 36.0 to 30_000L, 48.0 to 40_000L, 60.0 to 50_000L).forEach { (m, t) ->
             (e.process(north(m, t), o, cfg.copy(maxAccuracyM = 30f), t) as? PresenceEngine.Result.Accepted)?.transition?.let { tr = it }
         }
         assertEquals(Presence.OUTSIDE, tr?.to)
         // Last reading whose centre was inside the gate's own 20 m radius: 12 m at 10 s (not 36 m at 30 s, which only
         // "touched" the gate through the ±25 m error circle).
         assertEquals(10_000L, tr!!.atMs)
+    }
+
+    @Test fun driftJustOutsideTheGateForSecondsDoesNotPunchOut() {
+        // Gate on the boundary. GPS says ±6 m but really wanders: readings 8-20 m "outside" for ~10 s, then back inside.
+        val g = Gate("n", "Main Gate", office.lat + 100.0 / 111_195.0, office.lng, 20.0)
+        val o = OfficeConfig("HQ", office.lat, office.lng, 100.0, listOf(g))
+        fun north(m: Double, t: Long) = LocationSample(g.lat + m / 111_195.0, g.lng, 6f, t)
+        val e = PresenceEngine(Presence.INSIDE)
+        val punches = mutableListOf<Presence>()
+        listOf(-10.0 to 0L, 8.0 to 5_000L, 14.0 to 10_000L, 20.0 to 15_000L, -5.0 to 20_000L, -12.0 to 25_000L, -30.0 to 30_000L).forEach { (m, t) ->
+            (e.process(north(m, t), o, cfg, t) as? PresenceEngine.Result.Accepted)?.transition?.let { punches += it.to }
+        }
+        assertEquals(emptyList<Presence>(), punches)
+        assertEquals(Presence.INSIDE, e.presence)
+    }
+
+    @Test fun aRealExitStillPunchesOut() {
+        val g = Gate("n", "Main Gate", office.lat + 100.0 / 111_195.0, office.lng, 20.0)
+        val o = OfficeConfig("HQ", office.lat, office.lng, 100.0, listOf(g))
+        fun north(m: Double, t: Long) = LocationSample(g.lat + m / 111_195.0, g.lng, 6f, t)
+        val e = PresenceEngine(Presence.INSIDE)
+        val punches = mutableListOf<Presence>()
+        // walking away from the gate at ~1.4 m/s, a reading every 5 s
+        (0..8).forEach { i ->
+            val t = i * 5_000L
+            (e.process(north(i * 7.0, t), o, cfg, t) as? PresenceEngine.Result.Accepted)?.transition?.let { punches += it.to }
+        }
+        assertEquals(listOf(Presence.OUTSIDE), punches)
     }
 }

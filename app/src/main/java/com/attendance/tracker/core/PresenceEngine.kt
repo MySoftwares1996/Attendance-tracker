@@ -168,9 +168,12 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         val d = GeoMath.distanceM(s.lat, s.lng, office.lat, office.lng)
         val edge = office.edgeDistanceM(s.lat, s.lng)
         // The whole accuracy circle must be on one side of the (circle or drawn) boundary.
+        // Phone GPS next to buildings often drifts 10-20 m while still reporting ±5 m, so a reading never counts as
+        // clearly on one side unless it is at least MIN_EFFECTIVE_ACC_M from the boundary, whatever accuracy it claims.
+        val effAcc = maxOf(s.accuracyM, MIN_EFFECTIVE_ACC_M)
         var zone = when {
-            edge + s.accuracyM <= 0 -> Zone.INSIDE
-            edge - s.accuracyM > 0 -> Zone.OUTSIDE
+            edge + effAcc <= 0 -> Zone.INSIDE
+            edge - effAcc > 0 -> Zone.OUTSIDE
             else -> Zone.AMBIGUOUS
         }
         // A good reading well outside the boundary while you're marked inside is a real exit — no need to wait for
@@ -213,7 +216,9 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
                 }
                 // Right after a gate crossing, fewer readings are needed (punch at the gate, not later).
                 val needed = if (viaGate) minOf(cfg.confirmSamples, 2) else cfg.confirmSamples
-                if (candidateCount >= needed.coerceAtLeast(1)) {
+                // An exit must also last: drift puts you "outside" for a few seconds; a real exit keeps going.
+                val dwellOk = zonePresence != Presence.OUTSIDE || s.timeMs - candidateSinceMs >= OUT_DWELL_MS
+                if (candidateCount >= needed.coerceAtLeast(1) && dwellOk) {
                     val seenGate = lastGate?.takeIf { s.timeMs - lastGateMs <= GATE_WINDOW_MS }
                     // Moving fast (e.g. by vehicle) no reading may land inside the gate circle:
                     // take the gate your path crossed, between the last reading before and the first after.
@@ -316,6 +321,10 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         const val COARSE_FAR_M = 1_500.0
         /** An accurate reading whose whole circle is at least this far outside punches OUT at once. */
         const val FAR_OUT_M = 300.0
+        /** A reading counts as clearly inside / outside only beyond this distance from the boundary, even if its accuracy is better. */
+        const val MIN_EFFECTIVE_ACC_M = 12f
+        /** The readings that confirm an exit must span at least this long. */
+        const val OUT_DWELL_MS = 15_000L
         /** Assumed speed when estimating when you crossed the boundary from a far-away reading (m/s, ~22 km/h). */
         const val TRAVEL_MPS = 6.0
         /** The OUT is timed at the last good reading only if that was at most this long before the first coarse one. */

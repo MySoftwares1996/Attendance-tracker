@@ -199,7 +199,7 @@ object AttendanceController {
                 }
             }
             is PresenceEngine.Result.Accepted -> {
-                trail.addLast(sample); while (trail.size > 40) trail.removeFirst()
+                trail.addLast(sample); while (trail.size > 90) trail.removeFirst()
                 trackDutyDistance(sample)
                 checkSites(sample, nowMs)
                 st = st.copy(
@@ -226,11 +226,15 @@ object AttendanceController {
                     when (t.to) {
                         Presence.INSIDE -> {
                             val first = if (t.from == Presence.UNKNOWN) " (already inside when tracking started)" else ""
-                            db.insertEvent(t.atMs, EventType.CHECK_IN, "Entered ${s.office?.name}$gateTxt$first$gapTxt${trustStamp()}",
-                                sample.lat, sample.lng, sample.accuracyM)
-                            punchAlert(true, t.atMs, t.gate?.name, t.gapBeforeSec >= GAP_NOTE_SEC)
-                            cancelEarlyLeave() // came back in: no need to warn any more
-                            if (t.from == Presence.OUTSIDE) onReturnInside(t.atMs)
+                            if (t.from == Presence.OUTSIDE && cancelFalseOut(t.atMs, s.office)) {
+                                // The OUT just before was GPS drift (you never really left): it is removed, and no IN is added.
+                            } else {
+                                db.insertEvent(t.atMs, EventType.CHECK_IN, "Entered ${s.office?.name}$gateTxt$first$gapTxt${trustStamp()}",
+                                    sample.lat, sample.lng, sample.accuracyM)
+                                punchAlert(true, t.atMs, t.gate?.name, t.gapBeforeSec >= GAP_NOTE_SEC)
+                                cancelEarlyLeave() // came back in: no need to warn any more
+                                if (t.from == Presence.OUTSIDE) onReturnInside(t.atMs)
+                            }
                         }
                         Presence.OUTSIDE -> if (t.from == Presence.INSIDE) {
                             db.insertEvent(t.atMs, EventType.CHECK_OUT, "Left ${s.office?.name}$gateTxt$gapTxt${trustStamp()}",
@@ -247,6 +251,33 @@ object AttendanceController {
         }
         _state.value = st
         refresh(nowMs)
+    }
+
+    /**
+     * You "left" and were back a few minutes later without ever getting beyond GPS-error distance from the boundary:
+     * that OUT was drift near the gate, not a real exit. Removes it (the day keeps one unbroken stay) and says so in the log.
+     * Returns true when it removed one. Only automatic OUTs are touched, never manual or edited ones.
+     */
+    private fun cancelFalseOut(inMs: Long, office: com.attendance.tracker.core.OfficeConfig?): Boolean {
+        if (office == null) return false
+        val day = LocalDateTime.ofInstant(Instant.ofEpochMilli(inMs), zone()).toLocalDate()
+        val punches = db.events(day.atStartOfDay(zone()).toInstant().toEpochMilli(), inMs + 1)
+            .filter { it.type == EventType.CHECK_IN || it.type == EventType.CHECK_OUT }
+        val out = punches.lastOrNull()?.takeIf { it.type == EventType.CHECK_OUT } ?: return false
+        if (out.detail.startsWith(MANUAL_PREFIX) || out.detail.contains("Edited from")) return false
+        val gapMs = inMs - out.timeMs
+        if (gapMs < 0 || gapMs > com.attendance.tracker.core.Rules.GLITCH_MAX_GAP_MS) return false
+        val between = trail.filter { it.timeMs in (out.timeMs - 30_000L)..inMs }
+        if (between.isEmpty()) return false          // no readings to judge by: keep the punch
+        val farthest = between.maxOf { office.edgeDistanceM(it.lat, it.lng) }
+        if (farthest > com.attendance.tracker.core.Rules.GLITCH_MAX_BEYOND_M) return false
+        db.deleteEvent(out.id)
+        db.insertEvent(inMs, EventType.TRACKING, "Removed a false OUT at ${clock(out.timeMs)} \u2014 GPS drifted outside the boundary " +
+            "(at most ${farthest.coerceAtLeast(0.0).toInt()} m) and you were back by ${clock(inMs)}")
+        (app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(3102)
+        cancelEarlyLeave()
+        dismissPendingDutySilently()
+        return true
     }
 
     // ───────────── on-duty distance (travel claims) ─────────────
