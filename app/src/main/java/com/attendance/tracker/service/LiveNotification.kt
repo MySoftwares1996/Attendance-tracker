@@ -34,6 +34,10 @@ object LiveNotification {
     /** In the office the pill pops up for [PERIODIC_SHOW_MIN] minutes every [PERIODIC_EVERY_MIN] minutes. */
     private const val PERIODIC_EVERY_MIN = 20L
     private const val PERIODIC_SHOW_MIN = 2L
+    /** How much overtime the bar makes room for after logout (it grows further if you stay longer). */
+    private const val OT_PREVIEW_MS = 2 * 3_600_000L
+    private const val OT_COLOR = 0xFF8E4FF5.toInt()
+    private const val OT_ZONE_COLOR = 0xFFDCCFFA.toInt()
 
     private val PILL_STATUSES = setOf(WorkStatus.IN_OFFICE, WorkStatus.OVERTIME, WorkStatus.ON_LUNCH, WorkStatus.LUNCH_EXCEEDED,
         WorkStatus.OUTSIDE_OFFICE)
@@ -131,12 +135,20 @@ object LiveNotification {
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_STATUS)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-        // Android 16: the day as a coloured bar (office / lunch / duty / outside) with a point at each punch.
+        // The whole working day as one bar: worked time up to now, the time left to logout, then an overtime zone.
+        // (Before this the bar ended at logout and then just stretched to "now", so it was simply full once the day was done.)
+        val cutoffMs = plan?.cutoff?.atZone(zone)?.toInstant()?.toEpochMilli()
+        val otEndMs: Long? = if (startMs != null && endMs != null && endMs > startMs) {
+            val preview = minOf(cutoffMs ?: (endMs + OT_PREVIEW_MS), endMs + OT_PREVIEW_MS)
+            maxOf(nowMs, preview, endMs)
+        } else null
+        val totalMin = if (startMs != null && otEndMs != null) ((otEndMs - startMs) / 60_000).toInt().coerceAtLeast(1) else 0
+        val endMin = if (startMs != null && endMs != null) ((endMs - startMs) / 60_000).toInt() else 0
+
+        // Android 16: coloured bar (office / lunch / duty / outside) with a point at each punch and at logout.
         var styled = false
-        if (Build.VERSION.SDK_INT >= 36 && startMs != null && endMs != null && endMs > startMs && hasPunches) {
+        if (Build.VERSION.SDK_INT >= 36 && startMs != null && endMs != null && otEndMs != null && hasPunches) {
             styled = runCatching {
-                val span = endMs.coerceAtLeast(nowMs) - startMs
-                val totalMin = (span / 60_000).toInt().coerceAtLeast(1)
                 val segs = com.attendance.tracker.core.DayTimeline.segments(AttendanceController.timelineEvents(st.today.timeline), nowMs)
                 fun col(k: com.attendance.tracker.core.DayTimeline.Kind) = when (k) {
                     com.attendance.tracker.core.DayTimeline.Kind.OFFICE -> 0xFF12B886.toInt()
@@ -144,20 +156,38 @@ object LiveNotification {
                     com.attendance.tracker.core.DayTimeline.Kind.DUTY -> 0xFF6A4FE8.toInt()
                     com.attendance.tracker.core.DayTimeline.Kind.OUTSIDE -> 0xFFF0506E.toInt()
                 }
-                val list = segs.mapNotNull { sg -> ((sg.endMs - sg.startMs) / 60_000).toInt().takeIf { it > 0 }?.let { Notification.ProgressStyle.Segment(it).setColor(col(sg.kind)) } }
-                    .toMutableList()
+                val list = mutableListOf<Notification.ProgressStyle.Segment>()
+                fun add(fromMs: Long, toMs: Long, color: Int) {
+                    val m = ((toMs - fromMs) / 60_000).toInt()
+                    if (m > 0) list += Notification.ProgressStyle.Segment(m).setColor(color)
+                }
+                segs.forEach { sg ->
+                    if (sg.startMs < endMs && sg.endMs > endMs) {
+                        // a stay that runs through logout: the part after logout is overtime
+                        add(sg.startMs, endMs, col(sg.kind))
+                        add(endMs, sg.endMs, if (sg.kind == com.attendance.tracker.core.DayTimeline.Kind.OFFICE) OT_COLOR else col(sg.kind))
+                    } else add(sg.startMs, sg.endMs,
+                        if (sg.startMs >= endMs && sg.kind == com.attendance.tracker.core.DayTimeline.Kind.OFFICE) OT_COLOR else col(sg.kind))
+                }
                 val used = list.sumOf { it.length }
-                if (totalMin - used > 0) list += Notification.ProgressStyle.Segment(totalMin - used).setColor(0xFFB8BCCB.toInt())
+                // not yet worked: grey up to logout, then the overtime zone
+                if (used < endMin) list += Notification.ProgressStyle.Segment(endMin - used).setColor(0xFFB8BCCB.toInt())
+                val filled = maxOf(used, endMin)
+                if (totalMin - filled > 0) list += Notification.ProgressStyle.Segment(totalMin - filled).setColor(OT_ZONE_COLOR)
                 val points = st.today.punches.map { p ->
                     Notification.ProgressStyle.Point((((p.timeMs - startMs) / 60_000).toInt()).coerceIn(0, totalMin))
                         .setColor(if (p.type == EventType.CHECK_IN) 0xFF12B886.toInt() else 0xFFF0506E.toInt())
-                }
+                } + Notification.ProgressStyle.Point(endMin.coerceIn(0, totalMin)).setColor(0xFF4B5068.toInt())   // logout
                 b.setStyle(Notification.ProgressStyle().setStyledByProgress(false).setProgressSegments(list)
                     .setProgressPoints(points).setProgress(((nowMs - startMs) / 60_000).toInt().coerceIn(0, totalMin)))
                 true
             }.getOrDefault(false)
         }
-        if (!styled) progress?.let { b.setProgress(100, it, false) }
+        // Older Android: the plain bar also covers the overtime zone, so it is not full at logout.
+        if (!styled) {
+            if (progress != null && startMs != null && otEndMs != null) b.setProgress(totalMin, ((nowMs - startMs) / 60_000).toInt().coerceIn(0, totalMin), false)
+            else progress?.let { b.setProgress(100, it, false) }
+        }
 
         // Buttons on the notification / pill.
         if (st.lunch.active) {
