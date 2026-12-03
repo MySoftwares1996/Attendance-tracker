@@ -295,6 +295,12 @@ internal fun PunchCategory(s: AppSettings, open: (Page) -> Unit) {
     var health by remember { mutableStateOf<HealthReport?>(null) }
     LaunchedEffect(Unit) { health = runCatching { HealthCheck.run(ctx) }.getOrNull() }
     StepTitle("Auto-punch", "How IN and OUT are detected")
+    // Live GPS state (this used to sit at the bottom of Today).
+    val live by AttendanceController.state.collectAsStateWithLifecycle()
+    val nowTick by androidx.compose.runtime.produceState(System.currentTimeMillis()) {
+        while (true) { kotlinx.coroutines.delay(1_000); value = System.currentTimeMillis() }
+    }
+    LocationCard(live, s.accuracy.maxAccuracyM, nowTick)
     Panel {
         val h = health
         NavRow(painterResource(R.drawable.ic_shield), if ((h?.problems ?: 0) == 0) TileGreen else TileOrange, "Health check",

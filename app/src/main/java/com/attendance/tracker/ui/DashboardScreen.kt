@@ -54,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -368,7 +369,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
 
         // ── quick actions: a grid of tiles, 4 per row, all visible at once ──
         val permToday = AttendanceController.permissionMin(LocalDate.now())
-        val actions = listOf(
+        val daily = listOf(
             if (st.lunch.active) ActionTile("\u2705", "Back from\nlunch", c.success, true) {
                 if (System.currentTimeMillis() - st.lunch.startedAtMs < 2 * 60_000) confirmEndLunch = true else AttendanceController.endLunch()
             }
@@ -377,22 +378,31 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
             },
             if (st.duty != null) ActionTile("\u2705", "End\nduty", Color(0xFF6A4FE8), true) { AttendanceController.endDuty() }
             else ActionTile("\uD83D\uDCBC", "On duty", Color(0xFF6A4FE8)) { dutyOpen = true },
-            ActionTile("\u23F1", if (permToday > 0) "Permission\n${if (permToday % 60 == 0) "${permToday / 60}h" else "${permToday / 60}h ${permToday % 60}m"}" else "Permission",
-                Color(0xFF0E8C8C), permToday > 0) { permOpen = true },
-            ActionTile("\uD83C\uDFD6", "Apply\nleave", Color(0xFF8E63E0)) { leaveOpen = true },
-            ActionTile("\uD83D\uDEAA", "Leave by\u2026", Color(0xFFB8860B)) { planOpen = true },
-            ActionTile("\uD83D\uDCC5", plan?.dayOff ?: "Mark\nday", c.accent, plan?.dayOff != null) { markOpen = true },
             ActionTile("\u270E", "Missed\npunch", c.accent) { punchOpen = true },
             ActionTile("\u21AA", "Share\ntoday", c.success) {
                 runCatching { ctx.startActivity(AttendanceController.shareIntent(AttendanceController.summaryText(LocalDate.now()))) }
             },
         )
+        val more = listOf(
+            ActionTile("\u23F1", if (permToday > 0) "Permission\n${if (permToday % 60 == 0) "${permToday / 60}h" else "${permToday / 60}h ${permToday % 60}m"}" else "Permission",
+                Color(0xFF0E8C8C), permToday > 0) { permOpen = true },
+            ActionTile("\uD83C\uDFD6", "Apply\nleave", Color(0xFF8E63E0)) { leaveOpen = true },
+            ActionTile("\uD83D\uDEAA", "Leave by\u2026", Color(0xFFB8860B)) { planOpen = true },
+            ActionTile("\uD83D\uDCC5", plan?.dayOff ?: "Mark\nday", c.accent, plan?.dayOff != null) { markOpen = true },
+        )
+        var moreActions by rememberSaveable { mutableStateOf(false) }
         SoftCard(padding = 10.dp) {
-            actions.chunked(4).forEachIndexed { i, row ->
-                if (i > 0) Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                daily.forEach { a -> ActionTileView(a, Modifier.weight(1f)) }
+            }
+            if (moreActions) {
+                Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEach { a -> ActionTileView(a, Modifier.weight(1f)) }
+                    more.forEach { a -> ActionTileView(a, Modifier.weight(1f)) }
                 }
+            }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                MiniAction(if (moreActions) "Less \u25B4" else "More \u25BE  Permission \u00b7 Leave \u00b7 Leave by \u00b7 Mark day") { moreActions = !moreActions }
             }
         }
 
@@ -416,13 +426,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
         if (stats != null) LiveAnalysis(live, plan, st, stats, usualArrival, commute, monthReport, settings.schedule.maxLunchMinutes, settings.schedule.workDays)
 
         // ── punches ──
-        PunchesCard(st.today.punches, now) { punchOpen = true }
-
-        // ── week ──
-        stats?.let { WeekCard(it) }
-
-        // ── location ──
-        LocationCard(st, settings.accuracy.maxAccuracyM, now)
+        PunchesCard(st.today.punches, st.today.timeline, now) { punchOpen = true }
 
         UpdateBanner()
         Spacer(Modifier.height(NavBarClearance))
@@ -559,7 +563,7 @@ private fun LiveAnalysis(
     val c = Soft.colors
     SoftCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Live analysis", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+            Text("Today", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
             val done = st.status == WorkStatus.DAY_COMPLETE
             Row(
                 Modifier.clip(Soft.pillShape).background(if (done) c.successSoft else c.dangerSoft).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -702,6 +706,12 @@ private fun LiveAnalysis(
             if (lastOut != null) banners += Triple("\uD83D\uDEB6", "Outside for ${fmtDuration((System.currentTimeMillis() - lastOut) / 1000)} \u00b7 not counted as worked", c.danger)
         }
 
+        // Only the numbers you act on show at first; the rest is one tap away.
+        val keyLabels = setOf("This month", "Week balance", "Permission", "Overtime")
+        val primary = tiles.filter { it.label in keyLabels }
+        val extra = tiles.filter { it.label !in keyLabels }
+        var showDetails by rememberSaveable { mutableStateOf(false) }
+        val shown = if (showDetails) primary + extra else primary
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             banners.forEach { (icon, text, color) ->
                 Row(Modifier.fillMaxWidth().clip(Soft.tileShape).background(color.copy(alpha = 0.10f)).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -710,7 +720,7 @@ private fun LiveAnalysis(
                     Text(text, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
                 }
             }
-            tiles.chunked(2).forEach { pair ->
+            shown.chunked(2).forEach { pair ->
                 Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pair.forEach { t ->
                         Column(
@@ -730,6 +740,9 @@ private fun LiveAnalysis(
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
+            }
+            if (extra.isNotEmpty()) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                MiniAction(if (showDetails) "Hide details \u25B4" else "Show details \u25BE  net, lunch, averages, arrival") { showDetails = !showDetails }
             }
         }
     }
@@ -790,7 +803,7 @@ private fun DutyReasonDialog(onPick: (String) -> Unit, onDismiss: () -> Unit) {
 
 /** Every IN / OUT of the day with gate, verified badge and time spent inside. */
 @Composable
-private fun PunchesCard(punches: List<AttendanceEvent>, nowMs: Long, onAdd: () -> Unit) {
+private fun PunchesCard(punches: List<AttendanceEvent>, timeline: List<AttendanceEvent>, nowMs: Long, onAdd: () -> Unit) {
     val c = Soft.colors
     SoftCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -801,6 +814,10 @@ private fun PunchesCard(punches: List<AttendanceEvent>, nowMs: Long, onAdd: () -
         if (punches.isEmpty()) {
             Text("No punches yet. Your first IN is recorded as soon as you enter the office.",
                 style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+        }
+        if (punches.any { it.type == EventType.CHECK_OUT }) {
+            Text("Tap an OUT to mark that outing as On duty", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            Spacer(Modifier.height(4.dp))
         }
         punches.forEachIndexed { i, e ->
             val isIn = e.type == EventType.CHECK_IN
@@ -823,7 +840,20 @@ private fun PunchesCard(punches: List<AttendanceEvent>, nowMs: Long, onAdd: () -
                     Text(
                         when {
                             manual -> e.detail.removePrefix(AttendanceController.MANUAL_PREFIX)
-                            else -> (gate ?: "Office boundary") + (e.accuracyM?.let { " · ±${it.toInt()} m" } ?: "")
+                            !isIn -> {
+                                // what the outing was: lunch by default, On duty if you marked it
+                                val back = punches.getOrNull(i + 1)?.takeIf { it.type == EventType.CHECK_IN }
+                                val mins = back?.let { (it.timeMs - e.timeMs) / 60_000 }
+                                val kind = back?.let { b ->
+                                    when {
+                                        timeline.any { (it.type == EventType.DUTY_START || it.type == EventType.DUTY_END) && it.timeMs in e.timeMs..b.timeMs } -> "On duty"
+                                        timeline.any { (it.type == EventType.LUNCH_START || it.type == EventType.LUNCH_END) && it.timeMs in e.timeMs..b.timeMs } -> "Lunch"
+                                        else -> "Out"
+                                    }
+                                } ?: "Out now"
+                                (gate ?: "Office boundary") + " \u00b7 " + kind + (mins?.let { " \u00b7 $it min" } ?: "")
+                            }
+                            else -> gate ?: "Office boundary"
                         },
                         style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
@@ -850,57 +880,9 @@ private fun PunchesCard(punches: List<AttendanceEvent>, nowMs: Long, onAdd: () -
     }
 }
 
-/** Last 7 days, scaled so a full day fills ~80% of the height, with the target line. */
+/** Where the phone thinks you are right now (shown under Settings \u2192 Auto-punch). */
 @Composable
-private fun WeekCard(stats: AttendanceController.WorkedStats) {
-    val c = Soft.colors
-    SoftCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { CardHeader(painterResource(R.drawable.ic_clock), "Last 7 days", "Net hours per day (lunch deducted)", Color(0xFF6A4FE8), Color(0x1F6A4FE8)) }
-            stats.avgSec?.let { Pill("avg ${fmtDuration(it)}", c.accent, c.accentSoft) }
-        }
-        Spacer(Modifier.height(18.dp))
-        val chartH = 120.dp
-        val maxSec = maxOf(stats.last7.maxOfOrNull { it.second } ?: 0L, stats.targetSec).coerceAtLeast(1L) * 1.1f
-        val targetFrac = (stats.targetSec / maxSec).coerceIn(0f, 1f)
-        Box(Modifier.fillMaxWidth().height(chartH)) {
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                stats.last7.forEachIndexed { i, (_, sec) ->
-                    val isToday = i == stats.last7.lastIndex
-                    val f by animateFloatAsState((sec / maxSec).coerceIn(0f, 1f), tween(900), label = "w$i")
-                    val color = when {
-                        sec == 0L -> c.cardMuted
-                        isToday -> c.accent
-                        sec >= stats.targetSec -> c.success
-                        else -> c.warning
-                    }
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (sec > 0) Text("${sec / 3600}:${"%02d".format((sec % 3600) / 60)}", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
-                        Box(Modifier.fillMaxWidth().fillMaxHeight(if (sec == 0L) 0.03f else (f * 0.85f).coerceAtLeast(0.05f))
-                            .clip(RoundedCornerShape(8.dp)).background(color))
-                    }
-                }
-            }
-            Box(Modifier.fillMaxWidth().align(Alignment.BottomStart).padding(bottom = chartH * targetFrac * 0.85f)
-                .height(1.5.dp).background(c.textSecondary.copy(alpha = 0.45f)))
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            stats.last7.forEachIndexed { i, (d, _) ->
-                Text(
-                    if (i == stats.last7.lastIndex) "Today" else d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()),
-                    Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = 10.sp,
-                    color = if (i == stats.last7.lastIndex) c.accent else c.textSecondary,
-                )
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text("Line = your ${fmtDuration(stats.targetSec)} net daily target", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-    }
-}
-
-@Composable
-private fun LocationCard(st: com.attendance.tracker.LiveState, maxAcc: Float, nowMs: Long) {
+internal fun LocationCard(st: com.attendance.tracker.LiveState, maxAcc: Float, nowMs: Long) {
     val c = Soft.colors
     SoftCard(padding = 16.dp) {
         val acc = st.lastFix?.accuracyM?.takeIf { it < 1e6f }
