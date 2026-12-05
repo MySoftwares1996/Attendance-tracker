@@ -281,7 +281,8 @@ private fun MonthCalendar(r: MonthReport, selected: LocalDate, picked: Set<Local
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 (0 until 7).forEach { i ->
                     val d = week.getOrNull(i)
-                    Box(Modifier.weight(1f).aspectRatio(1f), contentAlignment = Alignment.Center) {
+                    // Tall enough for the date and the hours under it (a square cell cut the hours off).
+                    Box(Modifier.weight(1f).height(54.dp), contentAlignment = Alignment.Center) {
                         if (d != null) {
                             val (bg, fg) = dayColors(d.state)
                             val isPicked = d.date in picked
@@ -315,7 +316,7 @@ private fun MonthCalendar(r: MonthReport, selected: LocalDate, picked: Set<Local
                     }
                 }
                 val wb = weekBalance(week)
-                Box(Modifier.width(46.dp).aspectRatio(1f), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(46.dp).height(54.dp), contentAlignment = Alignment.Center) {
                     if (wb != null) Text((if (wb >= 0) "+" else "\u2212") + fmtDuration(kotlin.math.abs(wb)), fontSize = 10.sp,
                         color = if (wb >= 0) c.success else c.warning, textAlign = TextAlign.Center, maxLines = 2)
                 }
