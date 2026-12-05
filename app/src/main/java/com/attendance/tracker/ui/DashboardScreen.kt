@@ -861,7 +861,7 @@ private fun PunchesCard(punches: List<AttendanceEvent>, timeline: List<Attendanc
                                     when {
                                         timeline.any { (it.type == EventType.DUTY_START || it.type == EventType.DUTY_END) && it.timeMs in e.timeMs..b.timeMs } -> "On duty"
                                         timeline.any { (it.type == EventType.LUNCH_START || it.type == EventType.LUNCH_END) && it.timeMs in e.timeMs..b.timeMs } -> "Lunch"
-                                        else -> "Out"
+                                        else -> if ((mins ?: 0L) >= 10) "Lunch" else "Out"
                                     }
                                 } ?: "Out now"
                                 (gate ?: "Office boundary") + " \u00b7 " + kind + (mins?.let { " \u00b7 $it min" } ?: "")

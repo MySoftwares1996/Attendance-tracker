@@ -362,36 +362,44 @@ fun EditPunchDialog(e: com.attendance.tracker.data.AttendanceEvent, onDismiss: (
     )
 }
 
-/** "This outing": lunch / personal by default; tap if it was official work (or change it back). Shown for OUT punches. */
+/** "This outing": Lunch / personal (the default) or On duty. Picking On duty shows the reasons straight away. Shown for OUT punches. */
 @Composable
 fun OutingSection(e: com.attendance.tracker.data.AttendanceEvent) {
     val ctx = LocalContext.current
     val c = Soft.colors
-        // An outing is lunch / personal by default. If this one was official work, mark it here.
-        val outing = remember(e.id) { AttendanceController.outingFor(e) }
-        if (outing != null) {
-            Spacer(Modifier.height(2.dp))
-            Text("This outing", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-            var onDuty by remember(e.id) { mutableStateOf(outing.onDuty) }
-            var picking by remember(e.id) { mutableStateOf(false) }
-            if (onDuty) {
-                Text("On duty \u2713 \u00b7 counts as worked hours. Tap to change it back to lunch / personal.",
-                    Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.accentSoft).pressScale {
-                        AttendanceController.markOutingPersonal(e); onDuty = false
-                        Toast.makeText(ctx, "Back to lunch / personal", Toast.LENGTH_SHORT).show()
-                    }.padding(14.dp), style = MaterialTheme.typography.bodyMedium, color = c.accent)
-            } else if (!picking) {
-                Text("Lunch / personal \u00b7 tap if this was official work",
-                    Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.cardMuted).pressScale { picking = true }.padding(14.dp),
-                    style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-            } else {
-                listOf("Client visit", "Bank", "Site work", "Training", "Delivery", "Other official work").forEach { r ->
-                    Text(r, Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.cardMuted).pressScale {
-                        val ok = AttendanceController.markOutingOnDuty(e, r)
-                        Toast.makeText(ctx, if (ok) "Marked On duty \u00b7 $r" else "Couldn't mark this outing", Toast.LENGTH_SHORT).show()
-                        if (ok) { onDuty = true; picking = false }
-                    }.padding(12.dp), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-                }
-            }
+    val outing = remember(e.id) { AttendanceController.outingFor(e) } ?: return
+    var onDuty by remember(e.id) { mutableStateOf(outing.onDuty) }
+    var picking by remember(e.id) { mutableStateOf(false) }
+    val mins = outing.inMs?.let { (it - e.timeMs) / 60_000 }
+    Text("This outing" + (mins?.let { " \u00b7 $it min" } ?: " \u00b7 still out"), style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("Lunch / personal" to false, "On duty" to true).forEach { (label, duty) ->
+            val selected = if (duty) (onDuty || picking) else (!onDuty && !picking)
+            Text(label,
+                Modifier.weight(1f).clip(Soft.pillShape).background(if (selected) c.accent else c.cardMuted).pressScale {
+                    if (duty) { if (!onDuty) picking = true }
+                    else {
+                        if (onDuty) {
+                            AttendanceController.markOutingPersonal(e); onDuty = false
+                            Toast.makeText(ctx, "Back to lunch / personal", Toast.LENGTH_SHORT).show()
+                        }
+                        picking = false
+                    }
+                }.padding(vertical = 12.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.labelLarge,
+                color = if (selected) Color.White else c.textPrimary)
         }
+    }
+    if (onDuty) {
+        Text("On duty \u2713 \u00b7 this time counts as worked hours", style = MaterialTheme.typography.bodySmall, color = c.accent)
+    } else if (picking) {
+        Text("What was it for?", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        listOf("Client visit", "Bank", "Site work", "Training", "Delivery", "Other official work").forEach { r ->
+            Text(r, Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.cardMuted).pressScale {
+                val ok = AttendanceController.markOutingOnDuty(e, r)
+                Toast.makeText(ctx, if (ok) "Marked On duty \u00b7 $r" else "Couldn't mark this outing", Toast.LENGTH_SHORT).show()
+                if (ok) { onDuty = true; picking = false }
+            }.padding(12.dp), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+        }
+    }
 }

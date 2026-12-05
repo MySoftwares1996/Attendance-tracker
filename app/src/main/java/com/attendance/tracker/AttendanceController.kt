@@ -672,7 +672,8 @@ object AttendanceController {
         val allowance = settings.settings.value.schedule.maxLunchMinutes * 60L
         if (gapMin !in com.attendance.tracker.core.Rules.AUTO_LUNCH_MIN_GAP_MIN..com.attendance.tracker.core.Rules.AUTO_LUNCH_MAX_GAP_MIN ||
             outMin !in com.attendance.tracker.core.Rules.AUTO_LUNCH_OUT_FROM_MIN..com.attendance.tracker.core.Rules.AUTO_LUNCH_OUT_TO_MIN) return
-        if (lunchTakenSec(day, inMs) >= allowance) return
+        // lunch taken BEFORE this outing (the outing itself is already in the day's break time)
+        if (lunchTakenSec(day, inMs) - gapMin * 60L >= allowance) return
         // Default: a midday outing like this is lunch. No question; it is recorded so the timeline says Lunch.
         // If it was official work, tap the OUT punch and mark it On duty.
         db.insertEvent(lastOut.timeMs, EventType.LUNCH_START, "Lunch (auto-detected)")

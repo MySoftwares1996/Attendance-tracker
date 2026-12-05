@@ -105,8 +105,6 @@ fun PunchSheet(e: AttendanceEvent, onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
 
-            if (!isIn) OutingSection(e)
-
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Change time", Modifier.weight(1f).clip(Soft.pillShape).background(c.accentSoft).pressScale { editOpen = true }.padding(vertical = 12.dp),
