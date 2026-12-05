@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.attendance.tracker.AttendanceController
 import com.attendance.tracker.data.AttendanceEvent
 import com.attendance.tracker.data.EventType
+import com.attendance.tracker.trailFor
 
 /**
  * Everything about one punch in one place: when, where, how sure the GPS was, the trail it was judged from,
@@ -76,7 +77,7 @@ fun PunchSheet(e: AttendanceEvent, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("${if (isIn) "IN" else "OUT"} · ${clock12(e.timeMs)}", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+            Text("${if (isIn) "IN" else "OUT"} · ${AttendanceController.clock(e.timeMs)}", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
             val manual = e.detail.startsWith(AttendanceController.MANUAL_PREFIX)
             val gate = Regex("via (.+?)( \\(|$| ·)").find(e.detail)?.groupValues?.get(1)
             val facts = buildList {
