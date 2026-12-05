@@ -262,3 +262,74 @@ fun AttendanceController.importReportDays(rows: List<com.attendance.tracker.core
     refresh()
     return days
 }
+
+// ───────────── Review inbox ─────────────
+
+enum class ReviewKind { MISSED_OUT, SHORT, ABSENT, GLITCH }
+
+data class ReviewItem(val key: String, val kind: ReviewKind, val date: LocalDate, val title: String, val detail: String, val atMs: Long = 0L)
+
+/**
+ * Everything that needs a look, in one list: days in the last two weeks with no OUT, short days, unmarked absences,
+ * and false OUTs the app removed (so you know it happened). Items you dismissed or acknowledged are left out.
+ */
+fun AttendanceController.reviewItems(): List<ReviewItem> {
+    val today = LocalDate.now()
+    val dismissed = settings.reviewDismissed
+    val months = listOf(java.time.YearMonth.from(today)) + if (today.dayOfMonth <= 14) listOf(java.time.YearMonth.from(today).minusMonths(1)) else emptyList()
+    val dayFmt = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM")
+    val items = months.flatMap { regularisationList(it) }
+        .filter { !it.date.isBefore(today.minusDays(14)) }
+        .mapNotNull { r ->
+            val kind = when {
+                r.issue == "Missed OUT" -> ReviewKind.MISSED_OUT
+                r.issue == "Absent" -> ReviewKind.ABSENT
+                r.issue.startsWith("Short") -> ReviewKind.SHORT
+                else -> return@mapNotNull null                       // manual punches are fine: no need to nag
+            }
+            ReviewItem("${r.date}:${kind.name}", kind, r.date,
+                when (kind) { ReviewKind.MISSED_OUT -> "No OUT \u00b7 ${r.date.format(dayFmt)}"; ReviewKind.ABSENT -> "Absent \u00b7 ${r.date.format(dayFmt)}"; else -> "Short day \u00b7 ${r.date.format(dayFmt)}" },
+                when (kind) { ReviewKind.ABSENT -> "No punches \u00b7 mark leave or present"; else -> r.detail })
+        }
+    val now = System.currentTimeMillis()
+    val glitches = db.events(now - 3 * 86_400_000L, now + 1)
+        .filter { it.type == EventType.TRACKING && it.detail.startsWith("Removed a false OUT") && it.timeMs > settings.reviewAckMs }
+        .map { e ->
+            ReviewItem("g${e.id}", ReviewKind.GLITCH, java.time.Instant.ofEpochMilli(e.timeMs).atZone(zone()).toLocalDate(),
+                "False OUT removed", e.detail.removePrefix("Removed a false OUT at ").substringBefore(" \u2014") + " \u00b7 GPS drift", e.timeMs)
+        }
+    return (glitches + items.sortedByDescending { it.date }).filter { it.key !in dismissed }.take(6)
+}
+
+// ───────────── Smart "leave by" ─────────────
+
+data class LeaveByOption(val atMs: Long, val balanceAfterSec: Long)
+data class LeaveBySuggestion(val earliestMs: Long, val balanceSec: Long, val options: List<LeaveByOption>)
+
+/**
+ * The earliest time you can leave today and still have the net hours, counting your week balance (time banked this
+ * week). Null when it doesn't apply: not in the office, logout is close (the other card handles that), or no banked time.
+ */
+fun AttendanceController.leaveBySuggestion(nowMs: Long = System.currentTimeMillis()): LeaveBySuggestion? {
+    val st = state.value
+    val plan = st.plan ?: return null
+    if (st.status != com.attendance.tracker.core.WorkStatus.IN_OFFICE || plan.start == null || plan.dayOff != null) return null
+    val endMs = plan.expectedEnd?.atZone(zone())?.toInstant()?.toEpochMilli() ?: return null
+    if (endMs - nowMs <= 30 * 60_000L) return null
+    val balance = weekBalanceSec()
+    if (balance < 5 * 60) return null
+    val target = netTargetSec(LocalDate.now())
+    var t = nowMs
+    var earliest: Long? = null
+    while (t < endMs) {
+        if (projectedNetAt(t) + balance >= target) { earliest = t; break }
+        t += 60_000L
+    }
+    val first = earliest ?: return null
+    if (endMs - first < 5 * 60_000L) return null
+    fun up5(ms: Long) = (ms + 5 * 60_000L - 1) / (5 * 60_000L) * (5 * 60_000L)
+    val e5 = up5(first)
+    val options = listOf(e5, e5 + 30 * 60_000L, endMs).filter { it <= endMs }.distinct()
+        .map { at -> LeaveByOption(at, balance + projectedNetAt(at) - target) }
+    return LeaveBySuggestion(first, balance, options)
+}

@@ -155,27 +155,7 @@ fun TrailDialog(punchMs: Long, onDismiss: () -> Unit) {
             if (t == null || office == null || t.points.isEmpty()) {
                 Text("GPS points are saved for punches from this version onwards.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
             } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val outline = if (office.hasPolygon) office.polygon.map { it.lat to it.lng } else
-                    (0 until 36).map { i -> val a = Math.toRadians(i * 10.0)
-                        (office.lat + office.radiusM * kotlin.math.sin(a) / 111_195.0) to (office.lng + office.radiusM * cos(a) / (111_195.0 * cos(Math.toRadians(office.lat)))) }
-                val all = outline + t.points.map { it.lat to it.lng } + office.gates.map { it.lat to it.lng }
-                val minLat = all.minOf { it.first }; val maxLat = all.maxOf { it.first }
-                val minLng = all.minOf { it.second }; val maxLng = all.maxOf { it.second }
-                val kx = cos(Math.toRadians(office.lat))
-                Canvas(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(c.cardMuted)) {
-                    val pad = 24f
-                    val spanX = ((maxLng - minLng) * kx).coerceAtLeast(1e-6); val spanY = (maxLat - minLat).coerceAtLeast(1e-6)
-                    val scale = minOf((size.width - 2 * pad) / spanX, (size.height - 2 * pad) / spanY)
-                    fun p(lat: Double, lng: Double) = Offset((pad + (lng - minLng) * kx * scale).toFloat(), (size.height - pad - (lat - minLat) * scale).toFloat())
-                    val path = Path().apply { outline.forEachIndexed { i, (la, ln) -> val o = p(la, ln); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() }
-                    drawPath(path, Color(0x2212B886)); drawPath(path, Color(0xFF12B886), style = Stroke(3f))
-                    office.gates.forEach { g -> drawCircle(Color(0xFF5B6CFF), 10f, p(g.lat, g.lng)) }
-                    t.points.forEachIndexed { i, pt ->
-                        val o = p(pt.lat, pt.lng)
-                        if (i > 0) { val prev = t.points[i - 1]; drawLine(Color(0x88F59F00), p(prev.lat, prev.lng), o, 3f) }
-                        drawCircle(if (pt.timeMs <= t.punchMs) Color(0xFFF59F00) else Color(0xFFF0506E), 6f, o)
-                    }
-                }
+                TrailMap(t, office)
                 Text("Green: office · blue: gates · orange: points up to the punch · red: after it. ${t.points.size} GPS points, ${hm(t.points.first().timeMs)} – ${hm(t.points.last().timeMs)}.",
                     style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
@@ -198,4 +178,31 @@ fun LongWeekendList() {
         Text("🌴 Take ${w.leaveDays.joinToString(" + ") { it.format(f) }} → ${w.totalDays} days off (${w.from.format(f)} – ${w.to.format(f)}${w.holiday?.let { ", $it" } ?: ""})",
             Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.textPrimary)
     }
+}
+
+/** The office outline, its gates and the GPS points around a punch, drawn to scale. */
+@Composable
+fun TrailMap(t: AttendanceController.Trail, office: com.attendance.tracker.core.OfficeConfig) {
+    val c = Soft.colors
+        val outline = if (office.hasPolygon) office.polygon.map { it.lat to it.lng } else
+            (0 until 36).map { i -> val a = Math.toRadians(i * 10.0)
+                (office.lat + office.radiusM * kotlin.math.sin(a) / 111_195.0) to (office.lng + office.radiusM * cos(a) / (111_195.0 * cos(Math.toRadians(office.lat)))) }
+        val all = outline + t.points.map { it.lat to it.lng } + office.gates.map { it.lat to it.lng }
+        val minLat = all.minOf { it.first }; val maxLat = all.maxOf { it.first }
+        val minLng = all.minOf { it.second }; val maxLng = all.maxOf { it.second }
+        val kx = cos(Math.toRadians(office.lat))
+        Canvas(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(c.cardMuted)) {
+            val pad = 24f
+            val spanX = ((maxLng - minLng) * kx).coerceAtLeast(1e-6); val spanY = (maxLat - minLat).coerceAtLeast(1e-6)
+            val scale = minOf((size.width - 2 * pad) / spanX, (size.height - 2 * pad) / spanY)
+            fun p(lat: Double, lng: Double) = Offset((pad + (lng - minLng) * kx * scale).toFloat(), (size.height - pad - (lat - minLat) * scale).toFloat())
+            val path = Path().apply { outline.forEachIndexed { i, (la, ln) -> val o = p(la, ln); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() }
+            drawPath(path, Color(0x2212B886)); drawPath(path, Color(0xFF12B886), style = Stroke(3f))
+            office.gates.forEach { g -> drawCircle(Color(0xFF5B6CFF), 10f, p(g.lat, g.lng)) }
+            t.points.forEachIndexed { i, pt ->
+                val o = p(pt.lat, pt.lng)
+                if (i > 0) { val prev = t.points[i - 1]; drawLine(Color(0x88F59F00), p(prev.lat, prev.lng), o, 3f) }
+                drawCircle(if (pt.timeMs <= t.punchMs) Color(0xFFF59F00) else Color(0xFFF0506E), 6f, o)
+            }
+        }
 }

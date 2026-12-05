@@ -327,17 +327,25 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
             }
         }
 
-        // ── missed OUT yesterday (phone off / battery dead) ──
-        val missed = remember(LocalDate.now(), st.today.punches.size, punchOpen) { AttendanceController.missedOutYesterday(LocalDate.now()) }
-        var missedOpen by remember { mutableStateOf(false) }
-        var missedLater by remember { mutableStateOf(false) }
-        if (missedOpen && missed != null) ManualPunchDialog(missed.first, initialIn = false) { missedOpen = false }
-        if (missed != null && !missedLater) QuestionCard(
-            title = "No OUT recorded yesterday",
-            text = "Last IN ${clock12(missed.second)}. Add the time you left so yesterday counts correctly.",
-            yes = "Add OUT time", no = "Later", tint = c.warning,
-            onYes = { missedOpen = true }, onNo = { missedLater = true },
-        )
+        // ── Review: everything that needs a look, in one card ──
+        var reviewTick by remember { mutableIntStateOf(0) }
+        val review = rememberCachedInBackground("review", st.today.punches.size, reviewTick, LocalDate.now()) { AttendanceController.reviewItems() } ?: emptyList()
+        var reviewDialog by remember { mutableStateOf<com.attendance.tracker.ReviewItem?>(null) }
+        reviewDialog?.let { item ->
+            val done = { reviewDialog = null; reviewTick++ }
+            when (item.kind) {
+                com.attendance.tracker.ReviewKind.MISSED_OUT -> ManualPunchDialog(item.date, initialIn = false) { done() }
+                com.attendance.tracker.ReviewKind.SHORT -> PermissionDialog(item.date) { done() }
+                com.attendance.tracker.ReviewKind.ABSENT -> DayMarkDialog(item.date) { done() }
+                else -> {}
+            }
+        }
+        if (review.isNotEmpty()) ReviewCard(review,
+            onAct = { item ->
+                if (item.kind == com.attendance.tracker.ReviewKind.GLITCH) { AttendanceController.settings.reviewAckMs = item.atMs; reviewTick++ }
+                else reviewDialog = item
+            },
+            onDismiss = { item -> AttendanceController.settings.reviewDismissed = AttendanceController.settings.reviewDismissed + item.key; reviewTick++ })
 
         // ── questions waiting for you ──
         // Left early with hours still short: offer permission first (On duty is the other choice).
@@ -421,6 +429,9 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
 
         // ── live analysis ──
         // ── smart "leave now?" (last 30 min before logout) ──
+        val leaveBy = rememberInBackground(now / 60_000, st.today.punches.size, st.status) { LeaveByHolder(AttendanceController.leaveBySuggestion()) }?.s
+        var leaveByHidden by rememberSaveable { mutableStateOf(false) }
+        if (leaveBy != null && !leaveByHidden) LeaveByCard(leaveBy, onHide = { leaveByHidden = true })
         LeaveNowCard(st, plan, live, now)
 
         if (stats != null) LiveAnalysis(live, plan, st, stats, usualArrival, commute, monthReport, settings.schedule.maxLunchMinutes, settings.schedule.workDays)
@@ -827,7 +838,7 @@ private fun PunchesCard(punches: List<AttendanceEvent>, timeline: List<Attendanc
             val gate = Regex("via (.+?)( \\(|$| ·)").find(e.detail)?.groupValues?.get(1)
             val approx = e.detail.contains("approximate")
             var fixOpen by remember { mutableStateOf(false) }
-            if (fixOpen) EditPunchDialog(e) { fixOpen = false }
+            if (fixOpen) PunchSheet(e) { fixOpen = false }
             Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale { fixOpen = true }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (isIn) "IN" else "OUT",
@@ -1016,5 +1027,85 @@ private fun ActionTileView(a: ActionTile, modifier: Modifier) {
         Spacer(Modifier.height(6.dp))
         Text(a.label, style = MaterialTheme.typography.labelMedium, color = if (a.active) a.color else c.textPrimary,
             textAlign = TextAlign.Center, maxLines = 2, lineHeight = 14.sp)
+    }
+}
+
+/** Wrapper so "no suggestion" (null) is a real value that replaces an older suggestion. */
+private data class LeaveByHolder(val s: com.attendance.tracker.LeaveBySuggestion?)
+
+/** One card for everything that needs a look: missed OUT, short days, unmarked absences, removed false OUTs. */
+@Composable
+private fun ReviewCard(items: List<com.attendance.tracker.ReviewItem>, onAct: (com.attendance.tracker.ReviewItem) -> Unit, onDismiss: (com.attendance.tracker.ReviewItem) -> Unit) {
+    val c = Soft.colors
+    SoftCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Review", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+            Pill("${items.size}", c.danger, c.dangerSoft)
+        }
+        items.forEachIndexed { i, it ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
+            val (icon, tint, action) = when (it.kind) {
+                com.attendance.tracker.ReviewKind.MISSED_OUT -> Triple("\u23F1", c.danger, "Add OUT")
+                com.attendance.tracker.ReviewKind.SHORT -> Triple("\u25BC", c.warning, "Use permission")
+                com.attendance.tracker.ReviewKind.ABSENT -> Triple("\u2715", c.danger, "Mark")
+                com.attendance.tracker.ReviewKind.GLITCH -> Triple("\u2713", Color(0xFF6A4FE8), "Got it")
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(tint), contentAlignment = Alignment.Center) {
+                    Text(icon, color = Color.White, style = MaterialTheme.typography.titleSmall)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(it.title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                    Text(it.detail, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 2)
+                }
+                Text(action, Modifier.clip(Soft.pillShape).background(c.accentSoft).pressScale { onAct(it) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelLarge, color = c.accent)
+                if (it.kind != com.attendance.tracker.ReviewKind.GLITCH) {
+                    Text("\u2715", Modifier.clip(CircleShape).pressScale { onDismiss(it) }.padding(8.dp), color = c.textSecondary)
+                }
+            }
+        }
+    }
+}
+
+/** The earliest time you can leave today with your hours covered by the time you banked this week, plus a few options. */
+@Composable
+private fun LeaveByCard(sug: com.attendance.tracker.LeaveBySuggestion, onHide: () -> Unit) {
+    val c = Soft.colors
+    val ctx = LocalContext.current
+    fun remind(atMs: Long) {
+        val delay = (atMs - 5 * 60_000L - System.currentTimeMillis()).coerceAtLeast(60_000L)
+        androidx.work.WorkManager.getInstance(ctx).enqueue(
+            androidx.work.OneTimeWorkRequestBuilder<com.attendance.tracker.SnoozeWorker>()
+                .setInitialDelay(delay, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .setInputData(androidx.work.workDataOf("id" to 4210, "title" to "You can leave at ${clock12(atMs)}",
+                    "text" to "Your hours are covered by the time you banked this week."))
+                .build())
+        Toast.makeText(ctx, "Reminder at ${clock12(atMs - 5 * 60_000L)}", Toast.LENGTH_SHORT).show()
+    }
+    SoftCard(color = c.successSoft) {
+        Text("You can leave at", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+        Text(clock12(sug.earliestMs), style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
+        Text("Net hours reached with your +${fmtDuration(sug.balanceSec)} banked this week", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Remind me", Modifier.clip(Soft.pillShape).background(c.accent).pressScale { remind(sug.earliestMs) }.padding(horizontal = 14.dp, vertical = 9.dp),
+                style = MaterialTheme.typography.labelLarge, color = Color.White)
+            Text("Not today", Modifier.clip(Soft.pillShape).background(c.card).pressScale(onHide).padding(horizontal = 14.dp, vertical = 9.dp),
+                style = MaterialTheme.typography.labelLarge, color = c.textPrimary)
+        }
+        if (sug.options.size > 1) {
+            Spacer(Modifier.height(10.dp))
+            Text("If you stay until\u2026", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+            sug.options.forEach { o ->
+                Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale { remind(o.atMs) }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(clock12(o.atMs), Modifier.width(86.dp), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                    Text(if (o.balanceAfterSec >= 0) "+${fmtDuration(o.balanceAfterSec)} left in your week balance" else "uses ${fmtDuration(-o.balanceAfterSec)} of it",
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    Text("Remind", style = MaterialTheme.typography.labelMedium, color = c.accent)
+                }
+            }
+        }
     }
 }

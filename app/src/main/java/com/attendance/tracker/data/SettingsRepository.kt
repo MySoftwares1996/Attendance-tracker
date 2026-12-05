@@ -190,6 +190,12 @@ class SettingsRepository(context: Context) {
         get() = prefs.getInt("weeklyReportFrom", com.attendance.tracker.core.Rules.WEEKLY_REPORT_SATURDAY_FROM_MIN)
         set(v) = prefs.edit().putInt("weeklyReportFrom", v.coerceIn(0, 24 * 60 - 1)).apply()
 
+    /** Review inbox: items you dismissed ("2026-12-02:SHORT"), and the time up to which removed-glitch notes were acknowledged. */
+    var reviewDismissed: Set<String>
+        get() = prefs.getStringSet("reviewDismissed", emptySet()) ?: emptySet()
+        set(v) = prefs.edit().putStringSet("reviewDismissed", v.toSet()).apply()
+    var reviewAckMs: Long get() = prefs.getLong("reviewAck", 0L); set(v) = prefs.edit().putLong("reviewAck", v).apply()
+
     /** Ring an alarm when you leave before your net hours are complete. */
     var earlyLeaveAlarm: Boolean get() = flag("earlyLeaveAlarm"); set(v) = setFlag("earlyLeaveAlarm", v)
 

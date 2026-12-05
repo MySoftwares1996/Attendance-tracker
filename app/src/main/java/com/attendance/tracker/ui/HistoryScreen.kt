@@ -260,10 +260,23 @@ private fun MonthCalendar(r: MonthReport, selected: LocalDate, picked: Set<Local
                 Text(it.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()), Modifier.weight(1f),
                     textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
             }
+            Text("Wk", Modifier.width(46.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
         }
         Spacer(Modifier.height(6.dp))
         val lead = r.month.atDay(1).dayOfWeek.value - 1
         val cells: List<DayReport?> = List(lead) { null } + r.days
+        val sched = remember { AttendanceController.settings.settings.value.schedule }
+        // Balance of a week: for each finished working day with time worked, net minus the day's target.
+        fun weekBalance(week: List<DayReport?>): Long? {
+            var sum = 0L; var any = false
+            week.filterNotNull().forEach { d ->
+                val working = d.date.dayOfWeek in sched.workDays && d.holiday == null && d.mark?.fullDayOff != true
+                if (working && d.workedSec > 0 && d.date.isBefore(LocalDate.now())) {
+                    sum += d.workedSec - (if (d.mark == com.attendance.tracker.core.DayMark.HALF_DAY) r.targetSec / 2 else r.targetSec); any = true
+                }
+            }
+            return if (any) sum else null
+        }
         cells.chunked(7).forEach { week ->
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 (0 until 7).forEach { i ->
@@ -279,8 +292,18 @@ private fun MonthCalendar(r: MonthReport, selected: LocalDate, picked: Set<Local
                                     .pressScale { onSelect(d.date) },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(if (isPicked) "✓${d.date.dayOfMonth}" else "${d.date.dayOfMonth}",
-                                    style = MaterialTheme.typography.labelLarge, color = if (isPicked) Color.White else fg)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(if (isPicked) "✓${d.date.dayOfMonth}" else "${d.date.dayOfMonth}",
+                                        style = MaterialTheme.typography.labelLarge, color = if (isPicked) Color.White else fg)
+                                    // hours under the date (or what the day was)
+                                    val sub = when {
+                                        d.workedSec > 0 -> "${d.workedSec / 3600}:${"%02d".format(d.workedSec % 3600 / 60)}"
+                                        d.state == DayState.LEAVE && d.date.dayOfWeek in sched.workDays -> "leave"
+                                        d.state == DayState.ABSENT -> "\u2014"
+                                        else -> ""
+                                    }
+                                    if (sub.isNotEmpty()) Text(sub, fontSize = 9.sp, color = if (isPicked) Color.White else fg.copy(alpha = 0.85f), maxLines = 1)
+                                }
                                 // Matches the company report? (saved when you last compared)
                                 companyTotals[d.date.toString()]?.let { co ->
                                     val ok = d.presenceSec > 0 && kotlin.math.abs(d.presenceSec / 60 - co) <= 10
@@ -290,6 +313,11 @@ private fun MonthCalendar(r: MonthReport, selected: LocalDate, picked: Set<Local
                             }
                         }
                     }
+                }
+                val wb = weekBalance(week)
+                Box(Modifier.width(46.dp).aspectRatio(1f), contentAlignment = Alignment.Center) {
+                    if (wb != null) Text((if (wb >= 0) "+" else "\u2212") + fmtDuration(kotlin.math.abs(wb)), fontSize = 10.sp,
+                        color = if (wb >= 0) c.success else c.warning, textAlign = TextAlign.Center, maxLines = 2)
                 }
             }
         }
@@ -407,7 +435,7 @@ private fun TimelineRow(e: AttendanceEvent, last: Boolean) {
     val c = Soft.colors
     var trailOpen by remember { mutableStateOf(false) }
     var editOpen by remember { mutableStateOf(false) }
-    if (trailOpen) TrailDialog(e.timeMs) { trailOpen = false }
+    if (trailOpen) PunchSheet(e) { trailOpen = false }
     if (editOpen) EditPunchDialog(e) { editOpen = false }
     val isPunch = e.type == EventType.CHECK_IN || e.type == EventType.CHECK_OUT
     val dot = when (e.type) {
@@ -416,7 +444,7 @@ private fun TimelineRow(e: AttendanceEvent, last: Boolean) {
         EventType.LUNCH_START, EventType.LUNCH_END -> c.warning
         else -> c.accent
     }
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).then(if (isPunch && !e.detail.startsWith(com.attendance.tracker.AttendanceController.MANUAL_PREFIX)) Modifier.pressScale { trailOpen = true } else Modifier)) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).then(if (isPunch) Modifier.pressScale { trailOpen = true } else Modifier)) {
         Text(fmtTime(e.timeMs), Modifier.width(50.dp).padding(top = 1.dp), style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
         Column(Modifier.width(20.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.padding(top = 4.dp).size(10.dp).clip(CircleShape).background(dot))
