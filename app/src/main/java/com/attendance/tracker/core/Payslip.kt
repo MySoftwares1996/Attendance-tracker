@@ -77,10 +77,22 @@ object PayCalculator {
         return r2(tax * (1 + regime.cess))
     }
 
+    /**
+     * The pay that loss of pay is worked out on: the salary actually paid out. A CTC also contains the employer's PF share
+     * (and gratuity), which are never paid out, so one day's pay is (CTC - those) / days, not CTC / days.
+     */
+    fun lopBase(r: SalaryRules): Double {
+        val fullBasic = r.monthlyGross * r.basicPercent / 100
+        val fullPfBase = if (r.pfCapOn) minOf(fullBasic, r.pfCapBasic) else fullBasic
+        val employerPf = if (r.pfEnabled && r.employerPfInSalary) fullPfBase * r.employerPfPercent / 100 else 0.0
+        val gratuity = if (r.gratuityInCtc) fullBasic * r.gratuityPercent / 100 else 0.0
+        return (r.monthlyGross - employerPf - gratuity).coerceAtLeast(0.0)
+    }
+
     fun payslip(r: SalaryRules, workingDays: Int, overtimeSec: Long, absentDays: Int, halfDays: Int, calendarDays: Int = 30,
                 financialYear: Int? = null): Payslip {
         val divisor = dayDivisor(r, workingDays, calendarDays)
-        val perDay = if (divisor > 0) r.monthlyGross / divisor else 0.0
+        val perDay = if (divisor > 0) lopBase(r) / divisor else 0.0
         val ot = r2(overtimeSec / 3600.0 * r.overtimeRatePerHour)
         val earnings = buildList {
             add(PayLine(if (r.employerPfInSalary) "CTC (monthly)" else "Salary (gross)", r.monthlyGross))

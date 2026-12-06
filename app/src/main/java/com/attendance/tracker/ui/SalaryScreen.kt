@@ -258,7 +258,7 @@ private fun TakeHomeHero(p: Payslip, current: Boolean, rules: SalaryRules, repor
         if (current) {
             // Full-month projection: what you get if there are no more absences, and what each one would cost.
             val left = report.remainingWorkingDays()
-            val perDay = rules.monthlyGross / com.attendance.tracker.core.PayCalculator.dayDivisor(rules, report.workingDays, report.month.lengthOfMonth()).coerceAtLeast(1)
+            val perDay = com.attendance.tracker.core.PayCalculator.lopBase(rules) / com.attendance.tracker.core.PayCalculator.dayDivisor(rules, report.workingDays, report.month.lengthOfMonth()).coerceAtLeast(1)
             Spacer(Modifier.height(10.dp))
             Text("If you're present the remaining $left working day${if (left == 1) "" else "s"} \u00b7 each absent day \u2212${rs(perDay)}",
                 color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)

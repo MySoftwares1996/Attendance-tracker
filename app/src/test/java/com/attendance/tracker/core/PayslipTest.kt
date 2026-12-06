@@ -77,4 +77,23 @@ class PayslipTest {
         assertEquals(TaxTables.forFinancialYear(2025), TaxTables.forFinancialYear(2030))
         assertEquals(97_500.0, PayCalculator.annualTaxNewRegime(1_500_000.0, TaxTables.forFinancialYear(2026)), 0.01)
     }
+
+    @Test fun lossOfPayIsOnTheCashSalaryNotTheCtc() {
+        // November: CTC 55,833 with the employer's PF inside it, 2 absent days, one day = salary / 30.
+        // Real payslip credited 46,573. LOP on CTC would be 3,722; on the cash salary (CTC - employer PF 1,800) it is 3,602.
+        val r = SalaryRules(monthlyGross = 55_833.0, esiEnabled = false, employerPfInSalary = true, insurance = 1_658.0,
+            professionalTax = 200.0, dayBasis = "30")
+        val p = PayCalculator.payslip(r, workingDays = 25, overtimeSec = 0, absentDays = 2, halfDays = 0, calendarDays = 30)
+        assertEquals(3_602.2, line(p, "Loss of pay – absent")!!, 0.01)
+        assertEquals(46_572.8 + 0.0, p.net - 0.0, 1.5)           // matches the 46,573 credited (insurance here is 1,658 + PT 200)
+    }
+
+    @Test fun lossOfPayBaseOnlyShrinksWhenEmployerPfOrGratuityAreInTheCtc() {
+        val plain = SalaryRules(monthlyGross = 30_000.0, pfEnabled = false, esiEnabled = false)
+        assertEquals(30_000.0, PayCalculator.lopBase(plain), 0.001)
+        val ctc = SalaryRules(monthlyGross = 40_000.0, employerPfInSalary = true)       // employer PF 1,800 (capped)
+        assertEquals(38_200.0, PayCalculator.lopBase(ctc), 0.001)
+        val withGratuity = SalaryRules(monthlyGross = 40_000.0, pfEnabled = false, gratuityInCtc = true)   // 4.81% of 20,000 basic
+        assertEquals(40_000.0 - 962.0, PayCalculator.lopBase(withGratuity), 0.001)
+    }
 }
