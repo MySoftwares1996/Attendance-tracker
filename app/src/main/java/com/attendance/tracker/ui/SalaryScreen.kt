@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -129,13 +133,13 @@ fun SalaryScreen() {
             Text("Salary", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
             if (slip != null && report != null) {
                 Box(Modifier.size(42.dp).clip(CircleShape).background(c.card).pressScale { startEdit() }, contentAlignment = Alignment.Center) {
-                    androidx.compose.material3.Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(androidx.compose.material.icons.Icons.Filled.Edit), "Edit salary", tint = c.accent, modifier = Modifier.size(20.dp))
+                    androidx.compose.material3.Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Filled.Edit), "Edit salary", tint = c.accent, modifier = Modifier.size(20.dp))
                 }
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.size(42.dp).clip(CircleShape).background(c.card).pressScale {
                     runCatching { com.attendance.tracker.report.ReportExporter.sharePayslipPdf(ctx, report, slip) }
                 }, contentAlignment = Alignment.Center) {
-                    androidx.compose.material3.Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(androidx.compose.material.icons.Icons.Filled.Share), "Share payslip", tint = c.accent, modifier = Modifier.size(20.dp))
+                    androidx.compose.material3.Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Filled.Share), "Share payslip", tint = c.accent, modifier = Modifier.size(20.dp))
                 }
             }
         }
