@@ -58,7 +58,10 @@ import java.time.format.DateTimeFormatter
 private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy")
 private fun rs(v: Double) = "₹ %,.0f".format(v)
 
-/** Everything about pay: take-home estimate, earnings, every deduction, and the rules behind them. */
+/**
+ * Pay, in two simple pages. The first is for reading: the take-home estimate, a short summary and the details one tap away.
+ * The second is for changing the rules: you edit a draft, see the new take-home as you go, and nothing is saved until you tap Save.
+ */
 @Composable
 fun SalaryScreen() {
     val c = Soft.colors
@@ -68,8 +71,34 @@ fun SalaryScreen() {
     var tick by remember { mutableIntStateOf(0) }
     val report = rememberInBackground(month, tick) { MonthReports.build(month) }
     val slip = remember(report, rules) { if (rules.monthlyGross > 0) report?.payslip() else null }
+    // Editing works on a copy (the draft); the saved rules change only on Save.
     var editing by remember { mutableStateOf(rules.monthlyGross <= 0) }
-    fun save(r: SalaryRules) { rules = r; AttendanceController.settings.saveSalaryRules(r, month); tick++ }
+    var draft by remember { mutableStateOf(rules) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    var showBreakdown by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
+    val dirty = editing && draft != rules
+    fun startEdit() { draft = rules; editing = true }
+    fun save() {
+        AttendanceController.settings.saveSalaryRules(draft, month)
+        rules = draft; tick++; editing = false
+        android.widget.Toast.makeText(ctx, "Saved \u00b7 applies from ${month.format(monthFmt)} onward", android.widget.Toast.LENGTH_LONG).show()
+    }
+    androidx.activity.compose.BackHandler(enabled = editing) { if (dirty) confirmDiscard = true else editing = false }
+    if (confirmDiscard) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmDiscard = false },
+        title = { Text("Discard your changes?") },
+        text = { Text("You changed the salary rules but haven't saved them.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmDiscard = false; draft = rules; editing = false }) { Text("Discard") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing") } },
+        shape = RoundedCornerShape(28.dp), containerColor = c.card,
+    )
+
+    if (editing) {
+        SalaryEditorPage(month, draft, rules, report, onChange = { draft = it }, onSave = ::save,
+            onCancel = { if (dirty) confirmDiscard = true else editing = false })
+        return
+    }
 
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
@@ -85,51 +114,121 @@ fun SalaryScreen() {
             Modifier.fillMaxWidth().clip(Soft.pillShape).background(c.card).padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("‹", Modifier.clip(CircleShape).pressScale { month = month.minusMonths(1) }.padding(horizontal = 18.dp, vertical = 6.dp),
+            Text("\u2039", Modifier.clip(CircleShape).pressScale { month = month.minusMonths(1) }.padding(horizontal = 18.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.headlineSmall, color = c.accent)
             Text(month.format(monthFmt), Modifier.weight(1f), textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
             val canNext = month < YearMonth.now()
-            Text("›", Modifier.clip(CircleShape).then(if (canNext) Modifier.pressScale { month = month.plusMonths(1) } else Modifier)
+            Text("\u203A", Modifier.clip(CircleShape).then(if (canNext) Modifier.pressScale { month = month.plusMonths(1) } else Modifier)
                 .padding(horizontal = 18.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.headlineSmall, color = if (canNext) c.accent else c.hairline)
         }
 
-        if (slip != null && report != null) {
+        if (rules.monthlyGross > 0 && report == null) {
+            Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(color = c.accent)
+            }
+        } else if (slip != null && report != null) {
             TakeHomeHero(slip, month == YearMonth.now(), rules, report)
-            BreakdownCard("Earnings", slip.earnings, c.success, "+")
-            BreakdownCard("Deductions", slip.deductions, c.danger, "−",
-                empty = "No deductions this month")
-            AttendanceBasis(report)
-            CreditedCard(month, slip.net)
-            ClaimsCard(report, rules)
+            // the short version
+            SoftCard {
+                InfoLine(if (rules.employerPfInSalary) "CTC" else "Earnings", rs(slip.gross), c.success)
+                InfoLine("Deductions", rs(slip.totalDeductions), c.danger)
+                InfoLine("Attendance", "${report.presentDays} present \u00b7 ${report.absentDays} absent \u00b7 ${report.leaveDays} leave")
+                Spacer(Modifier.height(6.dp))
+                MiniAction(if (showBreakdown) "Hide breakdown \u25B4" else "Show full breakdown \u25BE") { showBreakdown = !showBreakdown }
+            }
+            if (showBreakdown) {
+                BreakdownCard("Earnings", slip.earnings, c.success, "+")
+                BreakdownCard("Deductions", slip.deductions, c.danger, "\u2212", empty = "No deductions this month")
+                AttendanceBasis(report)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SoftButton("Payslip PDF", {
+                SoftButton("Edit salary", { startEdit() }, Modifier.weight(1f))
+                SoftGhostButton("Payslip PDF", {
                     runCatching { com.attendance.tracker.report.ReportExporter.sharePayslipPdf(ctx, report, slip) }
                 }, Modifier.weight(1f))
-                SoftGhostButton(if (editing) "Hide setup" else "Edit salary", { editing = !editing }, Modifier.weight(1f))
+            }
+            // the rest, out of the way
+            SoftCard {
+                Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale { showMore = !showMore }, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("More", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                        Text("Amount credited, claims, ${month.year} summary", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    }
+                    Text(if (showMore) "\u25B4" else "\u25BE", color = c.accent, style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            if (showMore) {
+                CreditedCard(month, slip.net)
+                ClaimsCard(report, rules)
+                YearSummaryCard(month.year, rules)
             }
         } else {
             SoftCard {
-                CardHeader(painterResource(R.drawable.ic_rupee), "Set up your salary", "Takes a minute · stays on this phone", c.success, c.successSoft)
+                CardHeader(painterResource(R.drawable.ic_rupee), "Set up your salary", "Takes a minute \u00b7 stays on this phone", c.success, c.successSoft)
                 Spacer(Modifier.height(8.dp))
-                Text("Enter your monthly salary and the deductions on your payslip (PF, ESI, professional tax, TDS, loan…). " +
+                Text("Enter your monthly salary and the deductions on your payslip (PF, ESI, professional tax, TDS, loan\u2026). " +
                     "The app then works out your take-home from your real attendance and overtime.",
                     style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                Spacer(Modifier.height(12.dp))
+                SoftButton("Set up salary", { startEdit() })
             }
         }
-
-        if (rules.monthlyGross > 0) YearSummaryCard(month.year, rules)
-        AnimatedVisibility(editing, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Changes apply from ${month.format(monthFmt)} onward; earlier months keep their own salary.",
-                    style = MaterialTheme.typography.bodySmall, color = c.accent)
-                SalaryEditor(rules, ::save)
-            }
-        }
-        Text("Estimates only — your company's payslip is final. One day's pay = salary ÷ working days in the month (working days minus holidays).",
+        Text("Estimates only \u2014 your company's payslip is final. One day's pay = salary \u00f7 working days in the month (working days minus holidays).",
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         Spacer(Modifier.height(NavBarClearance))
+    }
+}
+
+/** The editing page: change the rules on a draft, see the take-home they would give, then Save or Cancel. */
+@Composable
+private fun SalaryEditorPage(
+    month: YearMonth, draft: SalaryRules, saved: SalaryRules, report: MonthReport?,
+    onChange: (SalaryRules) -> Unit, onSave: () -> Unit, onCancel: () -> Unit,
+) {
+    val c = Soft.colors
+    val dirty = draft != saved
+    val estimate = report?.let {
+        com.attendance.tracker.core.PayCalculator.payslip(draft, it.workingDays, it.overtimeSec, it.absentDays, it.halfDays,
+            month.lengthOfMonth(), com.attendance.tracker.core.TaxTables.financialYearOf(month)).net
+    }
+    val was = report?.let {
+        if (saved.monthlyGross <= 0) null else com.attendance.tracker.core.PayCalculator.payslip(saved, it.workingDays, it.overtimeSec, it.absentDays, it.halfDays,
+            month.lengthOfMonth(), com.attendance.tracker.core.TaxTables.financialYearOf(month)).net
+    }
+    Box(Modifier.fillMaxWidth().fillMaxSize()) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.padding(top = 6.dp, start = 2.dp)) {
+                Text("Edit salary", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
+                Text("Changes apply from ${month.format(monthFmt)} onward; earlier months keep their own salary. Nothing is saved until you tap Save.",
+                    style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+            }
+            SalaryEditor(draft, onChange)
+            Spacer(Modifier.height(NavBarClearance + 110.dp))
+        }
+        // Save bar, above the tab bar: what changes, and the two buttons.
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.dp).padding(bottom = NavBarClearance - 6.dp)
+                .shadow(16.dp, Soft.cardShape, ambientColor = c.shadow, spotColor = c.shadow).clip(Soft.cardShape).background(c.card).padding(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (dirty) "Unsaved changes" else "No changes yet", style = MaterialTheme.typography.labelLarge,
+                        color = if (dirty) c.warning else c.textSecondary)
+                    if (estimate != null) Text("Take-home with these rules: ${rs(estimate)}" + if (dirty && was != null && Math.round(was) != Math.round(estimate)) "  (was ${rs(was)})" else "",
+                        style = MaterialTheme.typography.bodySmall, color = c.textPrimary)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SoftGhostButton("Cancel", onCancel, Modifier.weight(1f))
+                SoftButton("Save", onSave, Modifier.weight(1f), enabled = dirty)
+            }
+        }
     }
 }
 
