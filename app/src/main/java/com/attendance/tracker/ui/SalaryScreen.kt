@@ -118,13 +118,26 @@ fun SalaryScreen() {
         return
     }
 
+    var extraAbsent by remember { mutableIntStateOf(0) }
+    var showCredited by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(Modifier.padding(top = 6.dp, start = 2.dp)) {
-            Text("Earnings, deductions and take-home", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-            Text("Salary", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
+        // Title, with the two occasional actions as small icons
+        Row(Modifier.padding(top = 6.dp, start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Salary", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
+            if (slip != null && report != null) {
+                Box(Modifier.size(42.dp).clip(CircleShape).background(c.card).pressScale { startEdit() }, contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(androidx.compose.material.icons.Icons.Filled.Edit), "Edit salary", tint = c.accent, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.size(42.dp).clip(CircleShape).background(c.card).pressScale {
+                    runCatching { com.attendance.tracker.report.ReportExporter.sharePayslipPdf(ctx, report, slip) }
+                }, contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.Icon(androidx.compose.ui.graphics.vector.rememberVectorPainter(androidx.compose.material.icons.Icons.Filled.Share), "Share payslip", tint = c.accent, modifier = Modifier.size(20.dp))
+                }
+            }
         }
 
         // Month switcher
@@ -132,14 +145,14 @@ fun SalaryScreen() {
             Modifier.fillMaxWidth().clip(Soft.pillShape).background(c.card).padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("\u2039", Modifier.clip(CircleShape).pressScale { month = month.minusMonths(1) }.padding(horizontal = 18.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.headlineSmall, color = c.accent)
+            Text("\u2039", Modifier.clip(CircleShape).pressScale { month = month.minusMonths(1) }.padding(horizontal = 22.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.headlineMedium, color = c.accent)
             Text(month.format(monthFmt), Modifier.weight(1f), textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
             val canNext = month < YearMonth.now()
             Text("\u203A", Modifier.clip(CircleShape).then(if (canNext) Modifier.pressScale { month = month.plusMonths(1) } else Modifier)
-                .padding(horizontal = 18.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.headlineSmall, color = if (canNext) c.accent else c.hairline)
+                .padding(horizontal = 22.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.headlineMedium, color = if (canNext) c.accent else c.hairline)
         }
 
         if (rules.monthlyGross > 0 && report == null) {
@@ -147,39 +160,83 @@ fun SalaryScreen() {
                 androidx.compose.material3.CircularProgressIndicator(color = c.accent)
             }
         } else if (slip != null && report != null) {
-            TakeHomeHero(slip, month == YearMonth.now(), rules, report)
-            // the short version
+            TakeHomeHero(slip, month, report)
+
+            // What if I'm absent: the take-home for 0-3 more absent days
+            val daysInMonth = month.lengthOfMonth()
+            if (month == YearMonth.now() && report.remainingWorkingDays() > 0) {
+                val perDay = com.attendance.tracker.core.PayCalculator.lopBase(rules) /
+                    com.attendance.tracker.core.PayCalculator.dayDivisor(rules, report.workingDays, daysInMonth).coerceAtLeast(1)
+                val netWith = com.attendance.tracker.core.PayCalculator.payslip(rules, report.workingDays, report.overtimeSec,
+                    report.absentDays + extraAbsent, report.halfDays, daysInMonth, com.attendance.tracker.core.TaxTables.financialYearOf(month)).net
+                SoftCard {
+                    Text("What if I'm absent\u2026", style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
+                    Spacer(Modifier.height(8.dp))
+                    Segmented(listOf("0 days" to 0, "1 day" to 1, "2 days" to 2, "3 days" to 3), extraAbsent) { extraAbsent = it }
+                    Spacer(Modifier.height(10.dp))
+                    Text(rs(netWith), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+                    Text("Each absent day costs ${rs(perDay)}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                }
+            }
+
+            // Where it goes: one bar for the deductions, the biggest lines under it
+            val ded = slip.deductions.filter { it.amount > 0 }
+            val palette = listOf(Color(0xFF5B6BFF), Color(0xFF9BA6FF), Color(0xFFF59F00), Color(0xFFE0455E), Color(0xFF12A87A), Color(0xFF8E63E0), Color(0xFF0E8C8C))
             SoftCard {
-                InfoLine(if (rules.employerPfInSalary) "CTC" else "Earnings", rs(slip.gross), c.success)
-                InfoLine("Deductions", rs(slip.totalDeductions), c.danger)
-                InfoLine("Attendance", "${report.presentDays} present \u00b7 ${report.absentDays} absent \u00b7 ${report.leaveDays} leave")
-                Spacer(Modifier.height(6.dp))
-                MiniAction(if (showBreakdown) "Hide breakdown \u25B4" else "Show full breakdown \u25BE") { showBreakdown = !showBreakdown }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Where it goes", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                    Text(rs(slip.totalDeductions), style = MaterialTheme.typography.titleMedium, color = c.danger)
+                }
+                if (ded.isEmpty()) {
+                    Text("No deductions this month", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                } else {
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp))) {
+                        ded.forEachIndexed { i, l -> Box(Modifier.weight(l.amount.toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(palette[i % palette.size])) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    ded.take(5).forEachIndexed { i, l ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(9.dp).clip(CircleShape).background(palette[i % palette.size]))
+                            Spacer(Modifier.width(8.dp))
+                            Text(l.label.substringBefore(" ("), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary, maxLines = 1)
+                            Text(rs(l.amount), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                MiniAction(if (showBreakdown) "Hide every line \u25B4" else "See every line \u25BE") { showBreakdown = !showBreakdown }
             }
             if (showBreakdown) {
-                Text("Tap any line to enter or change what it needs", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.accent)
+                Text("Tap a line to enter or change what it needs", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.accent)
                 BreakdownCard("Earnings", slip.earnings, c.success, "+") { startEdit(it) }
                 BreakdownCard("Deductions", slip.deductions, c.danger, "\u2212", empty = "No deductions this month") { startEdit(it) }
                 AttendanceBasis(report)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SoftButton("Edit salary", { startEdit() }, Modifier.weight(1f))
-                SoftGhostButton("Payslip PDF", {
-                    runCatching { com.attendance.tracker.report.ReportExporter.sharePayslipPdf(ctx, report, slip) }
-                }, Modifier.weight(1f))
-            }
-            // the rest, out of the way
-            SoftCard {
-                Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale { showMore = !showMore }, verticalAlignment = Alignment.CenterVertically) {
+
+            // Got paid? Compare with what reached the bank
+            if (showCredited) CreditedCard(month, slip.net)
+            else SoftCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val got = AttendanceController.settings.creditedPay[month.toString()]
                     Column(Modifier.weight(1f)) {
-                        Text("More", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                        Text("Amount credited, claims, ${month.year} summary", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                        Text("Got paid?", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                        Text(if (got != null) "Credited ${rs(got)}" else "Enter the amount to check the estimate", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    }
+                    ActionChip(if (got != null) "Change" else "Enter") { showCredited = true }
+                }
+            }
+
+            // Occasional extras, out of the way
+            SoftCard {
+                Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale { showMore = !showMore }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Claims and year summary", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
                     }
                     Text(if (showMore) "\u25B4" else "\u25BE", color = c.accent, style = MaterialTheme.typography.titleMedium)
                 }
             }
             if (showMore) {
-                CreditedCard(month, slip.net)
                 ClaimsCard(report, rules)
                 YearSummaryCard(month.year, rules)
             }
@@ -187,15 +244,13 @@ fun SalaryScreen() {
             SoftCard {
                 CardHeader(painterResource(R.drawable.ic_rupee), "Set up your salary", "Takes a minute \u00b7 stays on this phone", c.success, c.successSoft)
                 Spacer(Modifier.height(8.dp))
-                Text("Enter your monthly salary and the deductions on your payslip (PF, ESI, professional tax, TDS, loan\u2026). " +
-                    "The app then works out your take-home from your real attendance and overtime.",
+                Text("Enter your monthly salary and the deductions on your payslip. The app then works out your take-home from your real attendance.",
                     style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
                 Spacer(Modifier.height(12.dp))
                 SoftButton("Set up salary", { startEdit() })
             }
         }
-        Text("Estimates only \u2014 your company's payslip is final. One day's pay = salary \u00f7 working days in the month (working days minus holidays).",
-            style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        Text("Estimate \u2014 your company's payslip is final.", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         Spacer(Modifier.height(NavBarClearance))
     }
 }
@@ -252,35 +307,20 @@ private fun SalaryEditorPage(
 }
 
 @Composable
-private fun TakeHomeHero(p: Payslip, current: Boolean, rules: SalaryRules, report: MonthReport) {
+private fun TakeHomeHero(p: Payslip, month: YearMonth, report: MonthReport) {
     val shape = Soft.cardShape
     val a = Color(0xFF34D3A0); val b = Color(0xFF12A97A)
     Column(
         Modifier.fillMaxWidth().shadow(24.dp, shape, ambientColor = b.copy(alpha = 0.4f), spotColor = b.copy(alpha = 0.4f))
             .clip(shape).background(Brush.linearGradient(listOf(a, b))).padding(22.dp),
     ) {
-        Text(if (current) "EXPECTED TAKE-HOME (ESTIMATE)" else "TAKE-HOME (ESTIMATE)", color = Color.White.copy(alpha = 0.85f),
-            style = MaterialTheme.typography.labelSmall)
+        Text("TAKE-HOME THIS MONTH", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
         Text(rs(p.net), color = Color.White, style = MaterialTheme.typography.displaySmall)
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Column {
-                Text(if (rules.employerPfInSalary) "CTC" else "Gross", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
-                Text(rs(p.gross), color = Color.White, style = MaterialTheme.typography.titleMedium)
-            }
-            Column {
-                Text("Deductions", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
-                Text(rs(p.totalDeductions), color = Color.White, style = MaterialTheme.typography.titleMedium)
-            }
-        }
-        if (current) {
-            // Full-month projection: what you get if there are no more absences, and what each one would cost.
-            val left = report.remainingWorkingDays()
-            val perDay = com.attendance.tracker.core.PayCalculator.lopBase(rules) / com.attendance.tracker.core.PayCalculator.dayDivisor(rules, report.workingDays, report.month.lengthOfMonth()).coerceAtLeast(1)
-            Spacer(Modifier.height(10.dp))
-            Text("If you're present the remaining $left working day${if (left == 1) "" else "s"} \u00b7 each absent day \u2212${rs(perDay)}",
-                color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)
-        }
+        Spacer(Modifier.height(6.dp))
+        Text("Paid in ${month.plusMonths(1).month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())} \u00b7 estimate",
+            color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium)
+        Text("${report.presentDays} present \u00b7 ${report.absentDays} absent \u00b7 ${report.leaveDays} leave",
+            color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodySmall)
     }
 }
 
