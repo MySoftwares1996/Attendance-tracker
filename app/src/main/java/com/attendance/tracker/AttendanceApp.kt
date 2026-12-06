@@ -8,6 +8,7 @@ import android.content.Context
 class AttendanceApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_TRACKING, "Attendance tracking", NotificationManager.IMPORTANCE_LOW)

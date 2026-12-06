@@ -301,7 +301,7 @@ fun ManualPunchDialog(initialDay: LocalDate, initialIn: Boolean = true, onDismis
                 when {
                     reason.isBlank() -> Toast.makeText(ctx, "Please add a reason", Toast.LENGTH_SHORT).show()
                     at > System.currentTimeMillis() -> Toast.makeText(ctx, "That time is in the future", Toast.LENGTH_SHORT).show()
-                    else -> { AttendanceController.addManualPunch(isIn, at, reason); onDismiss() }
+                    else -> { Undoable.addPunch(isIn, at, reason); onDismiss() }
                 }
             }) { Text("Add") }
         },
@@ -353,7 +353,7 @@ fun EditPunchDialog(e: com.attendance.tracker.data.AttendanceEvent, onDismiss: (
                 val at = day.atStartOfDay(zone).plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
                 when {
                     at > System.currentTimeMillis() -> Toast.makeText(ctx, "That time is in the future", Toast.LENGTH_SHORT).show()
-                    else -> { AttendanceController.editPunch(e, at, reason); Toast.makeText(ctx, "Time changed", Toast.LENGTH_SHORT).show(); onDismiss() }
+                    else -> { Undoable.editPunch(e, at, reason); onDismiss() }
                 }
             }) { Text("Save") }
         },

@@ -540,9 +540,15 @@ object AttendanceController {
     // ───────────── missed punches ─────────────
 
     /** Adds a punch the phone missed (battery dead, phone off). Clearly marked as manual. */
-    fun addManualPunch(isIn: Boolean, timeMs: Long, reason: String) {
-        db.insertEvent(timeMs, if (isIn) EventType.CHECK_IN else EventType.CHECK_OUT, "$MANUAL_PREFIX${reason.trim()}")
-        // If it's today's latest punch, detection follows it, so coming back in is recorded automatically.
+    fun addManualPunch(isIn: Boolean, timeMs: Long, reason: String): Long {
+        val id = db.insertEvent(timeMs, if (isIn) EventType.CHECK_IN else EventType.CHECK_OUT, "$MANUAL_PREFIX${reason.trim()}")
+        followLatestPunch(isIn, timeMs)
+        refresh()
+        return id
+    }
+
+    /** If the punch at [timeMs] is today's latest, detection follows it, so the next crossing is recorded automatically. */
+    private fun followLatestPunch(isIn: Boolean, timeMs: Long) {
         val day = LocalDateTime.ofInstant(Instant.ofEpochMilli(timeMs), zone()).toLocalDate()
         val later = db.events(timeMs + 1, day.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli())
             .any { it.type == EventType.CHECK_IN || it.type == EventType.CHECK_OUT }
@@ -552,6 +558,51 @@ object AttendanceController {
             _state.value = _state.value.copy(presence = p)
             runCatching { com.attendance.tracker.service.TrackingService.start(app, burst = true) }
         }
+    }
+
+    // ───────────── undo (the 5-second bar after an action) ─────────────
+
+    /** Undo of [addManualPunch]: the punch goes away without a trace (it was a slip, not a correction). */
+    @Synchronized
+    fun undoManualPunch(id: Long, isIn: Boolean, timeMs: Long) {
+        db.deleteEvent(id)
+        followLatestPunch(!isIn, timeMs - 1)
+        refresh()
+    }
+
+    /** Undo of [editPunch]: the punch gets back its original time and note. */
+    fun undoEditPunch(original: com.attendance.tracker.data.AttendanceEvent) {
+        db.updateEvent(original.id, original.timeMs, original.detail)
+        refresh()
+    }
+
+    /** Undo of [removePunch]: the punch comes back exactly as it was, and the removal note is dropped. */
+    @Synchronized
+    fun restorePunch(e: com.attendance.tracker.data.AttendanceEvent) {
+        db.events(e.timeMs, e.timeMs + 1).filter { it.type == EventType.TRACKING && it.detail.startsWith("Removed ") }
+            .forEach { db.deleteEvent(it.id) }
+        db.insertEvent(e.timeMs, e.type, e.detail, e.lat, e.lng, e.accuracyM)
+        followLatestPunch(e.type == EventType.CHECK_IN, e.timeMs)
+        refresh()
+    }
+
+    /** Undo of [startLunch] made at [atMs]. */
+    @Synchronized
+    fun undoStartLunch(atMs: Long) {
+        val l = settings.lunch
+        if (!l.active || l.startedAtMs != atMs) return
+        db.events(atMs, atMs + 1).filter { it.type == EventType.LUNCH_START }.forEach { db.deleteEvent(it.id) }
+        settings.lunch = LunchState()
+        refresh()
+    }
+
+    /** Undo of [endLunch] made at [endMs]: lunch is running again from [startedAtMs]. */
+    @Synchronized
+    fun undoEndLunch(startedAtMs: Long, endMs: Long) {
+        if (settings.lunch.active) return
+        db.events(endMs, endMs + 1).filter { it.type == EventType.LUNCH_END || (it.type == EventType.STATUS && it.detail.startsWith("Extra lunch")) }
+            .forEach { db.deleteEvent(it.id) }
+        settings.lunch = LunchState(true, startedAtMs)
         refresh()
     }
 

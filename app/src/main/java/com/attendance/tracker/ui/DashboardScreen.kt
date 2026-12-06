@@ -221,15 +221,15 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
         onDismissRequest = { confirmEndLunch = false },
         title = { Text("End lunch already?") },
         text = { Text("Lunch started less than 2 minutes ago.") },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { AttendanceController.endLunch(); confirmEndLunch = false }) { Text("End lunch") } },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { Undoable.endLunch(); confirmEndLunch = false }) { Text("End lunch") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmEndLunch = false }) { Text("Keep lunch on") } },
     )
     if (leaveOpen) ApplyLeaveDialog { leaveOpen = false }
     // App-icon shortcuts and voice actions land here.
     LaunchedEffect(UiChrome.shortcut) {
         when (UiChrome.shortcut) {
-            "lunch" -> if (AttendanceController.state.value.lunch.active) AttendanceController.endLunch()
-                else AttendanceController.startLunch()?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
+            "lunch" -> if (AttendanceController.state.value.lunch.active) Undoable.endLunch()
+                else Undoable.startLunch()?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
             "missed" -> punchOpen = true
             "leave" -> leaveOpen = true
             "leaveby" -> planOpen = true
@@ -381,10 +381,10 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
         val permToday = AttendanceController.permissionMin(LocalDate.now())
         val daily = listOf(
             if (st.lunch.active) ActionTile("\u2705", "Back from\nlunch", c.success, true) {
-                if (System.currentTimeMillis() - st.lunch.startedAtMs < 2 * 60_000) confirmEndLunch = true else AttendanceController.endLunch()
+                if (System.currentTimeMillis() - st.lunch.startedAtMs < 2 * 60_000) confirmEndLunch = true else Undoable.endLunch()
             }
             else ActionTile("\uD83C\uDF74", "Lunch", c.warning) {
-                AttendanceController.startLunch()?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
+                Undoable.startLunch()?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
             },
             if (st.duty != null) ActionTile("\u2705", "End\nduty", Color(0xFF6A4FE8), true) { AttendanceController.endDuty() }
             else ActionTile("\uD83D\uDCBC", "On duty", Color(0xFF6A4FE8)) { dutyOpen = true },
@@ -421,7 +421,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
             "On lunch since ${clock12(st.lunch.startedAtMs)}",
             lunchLine(plan, settings.schedule.maxLunchMinutes),
             hms((now - st.lunch.startedAtMs) / 1000), c.warning, c.warningSoft, "I'm back",
-        ) { if (System.currentTimeMillis() - st.lunch.startedAtMs < 2 * 60_000) confirmEndLunch = true else AttendanceController.endLunch() }
+        ) { if (System.currentTimeMillis() - st.lunch.startedAtMs < 2 * 60_000) confirmEndLunch = true else Undoable.endLunch() }
         st.duty?.let { (since, reason) ->
             ActiveCard(
                 "On duty · $reason", "Since ${clock12(since)} · counts as worked time",
@@ -600,7 +600,9 @@ private fun LiveAnalysis(
             val span = (spanEnd - startMs).coerceAtLeast(1).toFloat()
             val track = c.cardMuted
             val colors = segs.map { kindColor(it.kind) }
-            Canvas(Modifier.fillMaxWidth().height(18.dp).clip(Soft.pillShape)) {
+            var breakdown by remember { mutableStateOf(false) }
+            if (breakdown) DayBreakdownSheet(live, st) { breakdown = false }
+            Canvas(Modifier.fillMaxWidth().height(18.dp).clip(Soft.pillShape).pressScale { breakdown = true }) {
                 drawRect(track)
                 segs.forEachIndexed { i, s ->
                     val x0 = (s.startMs - startMs) / span * size.width
@@ -619,6 +621,8 @@ private fun LiveAnalysis(
                 Spacer(Modifier.weight(1f))
                 Text(if (endPlanMs > nowMs) clock12(endPlanMs) else clock12(nowMs), style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
             }
+            Text("Tap the bar for the full breakdown and how each punch was found", Modifier.padding(top = 2.dp),
+                style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
             Spacer(Modifier.height(10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 KIND_ORDER.forEach { k ->
@@ -757,6 +761,67 @@ private fun LiveAnalysis(
             if (extra.isNotEmpty()) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 MiniAction(if (showDetails) "Hide details \u25B4" else "Show details \u25BE  net, lunch, averages, arrival") { showDetails = !showDetails }
             }
+        }
+    }
+}
+
+// ───────────────────────────── day breakdown ─────────────────────────────
+
+/** Opened by tapping the day bar: each part of the day, the sum behind net worked, and how each punch was found. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun DayBreakdownSheet(live: LiveDay, st: com.attendance.tracker.LiveState, onDismiss: () -> Unit) {
+    val c = Soft.colors
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.card) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val today = LocalDate.now()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${today.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())} ${today.dayOfMonth} " +
+                    today.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()),
+                    Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+                val done = live.netSec >= live.netTargetSec
+                Text(if (done) "Target reached" else "${fmtDuration(live.netTargetSec - live.netSec)} to go",
+                    Modifier.clip(Soft.pillShape).background((if (done) c.success else c.accent).copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelMedium, color = if (done) c.success else c.accent)
+            }
+            // Each part of the day, in order.
+            live.segments.forEach { s ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(kindColor(s.kind)))
+                    Spacer(Modifier.width(10.dp))
+                    Text("${kindLabel(s.kind)}  ${clock12(s.startMs)} \u2013 ${clock12(s.endMs)}", Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                    Text(fmtDuration((s.endMs - s.startMs) / 1000), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = c.textPrimary)
+                }
+            }
+            androidx.compose.material3.HorizontalDivider(color = c.cardMuted)
+            // The sum behind Net worked, the same numbers the Today card uses.
+            val office = live.totals[DayTimeline.Kind.OFFICE] ?: 0L
+            val duty = live.totals[DayTimeline.Kind.DUTY] ?: 0L
+            val perm = AttendanceController.permissionMin(today) * 60L
+            val lunchOff = (office + duty + perm - live.netSec).coerceAtLeast(0)
+            val allowance = AttendanceController.lunchAllowanceSec(today)
+            @Composable fun line(label: String, value: String, color: Color = c.textPrimary, bold: Boolean = false) =
+                Row { Text(label, Modifier.weight(1f), style = if (bold) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                    Text(value, style = (if (bold) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium).copy(fontFeatureSettings = "tnum"),
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = color) }
+            line("In office", fmtDuration(office))
+            if (duty > 0) line("On duty", "+ ${fmtDuration(duty)}")
+            if (perm > 0) line("Permission", "+ ${fmtDuration(perm)}")
+            line("Break taken (lunch + outings)", fmtDuration(live.lunchTakenSec), c.textSecondary)
+            if (lunchOff > 0) line("Unused lunch (${fmtDuration(allowance)} \u2212 ${fmtDuration(live.lunchTakenSec.coerceAtMost(allowance))})", "\u2212 ${fmtDuration(lunchOff)}", c.danger)
+            else if (live.lunchTakenSec < allowance) Text("The unused part of the ${fmtDuration(allowance)} lunch comes off after lunch or at " +
+                AttendanceController.settings.lunchDeductAtMin.let { m -> "%d:%02d %s".format(if ((m / 60) % 12 == 0) 12 else (m / 60) % 12, m % 60, if (m < 720) "AM" else "PM") } + ".",
+                style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            line("Net worked", fmtDuration(live.netSec), bold = true)
+            val diff = live.netSec - live.netTargetSec
+            line("vs ${fmtDuration(live.netTargetSec)} target", if (diff >= 0) "+ ${fmtDuration(diff)}" else "\u2212 ${fmtDuration(-diff)}",
+                if (diff >= 0) c.success else c.warning)
+            androidx.compose.material3.HorizontalDivider(color = c.cardMuted)
+            DetectionList(st.today.punches)
         }
     }
 }

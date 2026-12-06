@@ -205,6 +205,7 @@ private fun MainContent() {
         ) {
             SoftNavBar(tab, { tab = it }, Modifier)
         }
+        UndoBarHost(Modifier.align(Alignment.BottomCenter).padding(bottom = if (UiChrome.fullScreen) 16.dp else 96.dp))
     }
 }
 

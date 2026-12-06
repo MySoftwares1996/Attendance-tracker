@@ -401,6 +401,21 @@ internal fun AppCategory(open: (Page) -> Unit) {
         }
         NavRow(painterResource(R.drawable.ic_system_update), TileBlue, "Version ${UpdateManager.currentVersionName}", state) { open(Page.UPDATES) }
     }
+    Panel("Crash log") {
+        val ctx = LocalContext.current
+        var n by remember { mutableIntStateOf(com.attendance.tracker.CrashLog.count(ctx)) }
+        if (n == 0) {
+            Text("No crashes recorded. If the app ever closes by itself, the details are saved here on your phone so you can share them.",
+                Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = Soft.colors.textSecondary)
+        } else {
+            Text("$n crash${if (n == 1) "" else "es"} recorded \u00b7 last ${com.attendance.tracker.CrashLog.lastTime(ctx) ?: ""}. Saved only on this phone.",
+                Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = Soft.colors.textPrimary)
+            Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionChip("Share") { com.attendance.tracker.CrashLog.share(ctx) }
+                ActionChip("Clear", danger = true) { com.attendance.tracker.CrashLog.clear(ctx); n = 0 }
+            }
+        }
+    }
 }
 
 @Composable

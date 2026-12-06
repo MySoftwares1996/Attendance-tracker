@@ -250,15 +250,16 @@ class AttendanceDb(context: Context) :
     fun insertEvent(
         timeMs: Long, type: EventType, detail: String,
         lat: Double? = null, lng: Double? = null, acc: Float? = null,
-    ) {
+    ): Long {
         val cv = ContentValues().apply {
             put("time_ms", timeMs); put("type", type.name); put("detail", detail)
             lat?.let { put("lat", it) }; lng?.let { put("lng", it) }; acc?.let { put("acc", it) }
         }
         invalidateEvents()
-        writableDatabase.insert("events", null, cv)
+        val id = writableDatabase.insert("events", null, cv)
         invalidateEvents()
         if (type != EventType.STATUS && type != EventType.TRACKING) com.attendance.tracker.backup.BackupManager.backupSoon(appContext)
+        return id
     }
 
     fun events(fromMs: Long, toMs: Long): List<AttendanceEvent> {
