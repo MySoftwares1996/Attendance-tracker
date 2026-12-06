@@ -227,26 +227,22 @@ private fun SalaryEditorPage(
         ) {
             Column(Modifier.padding(top = 6.dp, start = 2.dp)) {
                 Text("Edit salary", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
-                Text("Changes apply from ${month.format(monthFmt)} onward; earlier months keep their own salary. Nothing is saved until you tap Save.",
+                Text("Applies from ${month.format(monthFmt)} onward. Tap Save to keep your changes.",
                     style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
             }
             SalaryEditor(draft, slipDraft, focus, onChange)
-            Spacer(Modifier.height(NavBarClearance + 110.dp))
+            Spacer(Modifier.height(NavBarClearance + 90.dp))
         }
-        // Save bar, above the tab bar: what changes, and the two buttons.
+        // Save bar, above the tab bar: the new take-home when something changed, and the two buttons.
         Column(
-            Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.dp).padding(bottom = NavBarClearance - 6.dp)
-                .shadow(16.dp, Soft.cardShape, ambientColor = c.shadow, spotColor = c.shadow).clip(Soft.cardShape).background(c.card).padding(14.dp),
+            Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp).padding(bottom = NavBarClearance - 6.dp)
+                .shadow(12.dp, RoundedCornerShape(24.dp), ambientColor = c.shadow, spotColor = c.shadow).clip(RoundedCornerShape(24.dp)).background(c.card).padding(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(if (dirty) "Unsaved changes" else "No changes yet", style = MaterialTheme.typography.labelLarge,
-                        color = if (dirty) c.warning else c.textSecondary)
-                    if (estimate != null) Text("Take-home with these rules: ${rs(estimate)}" + if (dirty && was != null && Math.round(was) != Math.round(estimate)) "  (was ${rs(was)})" else "",
-                        style = MaterialTheme.typography.bodySmall, color = c.textPrimary)
-                }
+            if (dirty && estimate != null) {
+                Text("New take-home ${rs(estimate)}" + if (was != null && Math.round(was) != Math.round(estimate)) "  \u00b7  was ${rs(was)}" else "",
+                    style = MaterialTheme.typography.labelLarge, color = c.textPrimary)
+                Spacer(Modifier.height(8.dp))
             }
-            Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SoftGhostButton("Cancel", onCancel, Modifier.weight(1f))
                 SoftButton("Save", onSave, Modifier.weight(1f), enabled = dirty)
@@ -352,13 +348,46 @@ private fun LineItem(open: Boolean, onToggle: () -> Unit, title: String, amount:
     }
 }
 
+/** "+ Name" chips for the lines that aren't in use yet. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun AddLines(options: List<Pair<String, String>>, onAdd: (String) -> Unit) {
+    if (options.isEmpty()) return
+    val c = Soft.colors
+    Spacer(Modifier.height(10.dp))
+    Text("Add a line", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(top = 6.dp)) {
+        options.forEach { (key, label) ->
+            Text("+ $label", Modifier.clip(Soft.pillShape).background(c.accentSoft).pressScale { onAdd(key) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.labelLarge, color = c.accent)
+        }
+    }
+}
+
 /** Every line of the payslip as a tappable row. Open one and fill in what it needs: amount, rate, on / off. */
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, save: (SalaryRules) -> Unit) {
     val c = Soft.colors
     val netH = AttendanceController.settings.settings.value.schedule.netMinutes / 60.0
     var open by remember { mutableStateOf(initialOpen) }
     fun toggle(k: String): () -> Unit = { open = if (open == k) null else k }
+    // Show only the lines that are in use (plus the one you have open); the others are added from "Add a line".
+    fun inUse(k: String) = when (k) {
+        "overtime" -> r.overtimeRatePerHour > 0
+        "otherEarn" -> r.otherEarnings.isNotEmpty()
+        "pf" -> r.pfEnabled
+        "esi" -> r.esiEnabled
+        "pt" -> r.professionalTax > 0
+        "insurance" -> r.insurance > 0
+        "tds" -> r.autoTds || r.tds > 0
+        "gratuity" -> r.gratuityInCtc
+        "loan" -> r.loanEmi > 0
+        "otherDed" -> r.otherDeductions.isNotEmpty()
+        else -> true                                   // salary and loss of pay are always there
+    }
+    fun vis(k: String) = inUse(k) || open == k
     fun amt(vararg prefixes: String): Double = slip?.let { p -> (p.earnings + p.deductions).filter { l -> prefixes.any { l.label.startsWith(it) } }.sumOf { it.amount } } ?: 0.0
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SoftCard {
@@ -369,7 +398,7 @@ private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, s
                 if (r.employerPfInSalary) Text("Employer PF, employee PF, PT and insurance are all taken from this CTC.",
                     style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
-            LineItem(open == "overtime", toggle("overtime"), "Overtime", if (r.overtimeRatePerHour > 0) "${rs(r.overtimeRatePerHour)} / h" else "Not set",
+            if (vis("overtime")) LineItem(open == "overtime", toggle("overtime"), "Overtime", if (r.overtimeRatePerHour > 0) "${rs(r.overtimeRatePerHour)} / h" else "Not set",
                 hint = if (r.overtimeRatePerHour > 0) "Paid for time worked after logout" else "Add a rate to include overtime pay") {
                 MoneyField("Overtime pay per hour", r.overtimeRatePerHour) { save(r.copy(overtimeRatePerHour = it)) }
                 if (r.monthlyGross > 0 && r.overtimeRatePerHour == 0.0) {
@@ -377,15 +406,16 @@ private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, s
                     MiniAction("Use your hourly rate: \u20B9 %.0f / h".format(hourly)) { save(r.copy(overtimeRatePerHour = Math.round(hourly).toDouble())) }
                 }
             }
-            LineItem(open == "otherEarn", toggle("otherEarn"), "Other earnings", rs(r.otherEarnings.sumOf { it.second }), hint = "Incentive, allowance\u2026") {
+            if (vis("otherEarn")) LineItem(open == "otherEarn", toggle("otherEarn"), "Other earnings", rs(r.otherEarnings.sumOf { it.second }), hint = "Incentive, allowance\u2026") {
                 CustomItems("Add a line", r.otherEarnings) { save(r.copy(otherEarnings = it)) }
             }
+            AddLines(listOf("overtime" to "Overtime", "otherEarn" to "Other earnings").filter { !vis(it.first) }) { open = it }
         }
 
         SoftCard {
             CardHeader(painterResource(R.drawable.ic_shield), "Deductions", "Tap a line to fill it in", c.danger, c.dangerSoft)
             Spacer(Modifier.height(4.dp))
-            LineItem(open == "pf", toggle("pf"), "Provident Fund (PF)", if (r.pfEnabled) rs(amt("Provident")) else "Off",
+            if (vis("pf")) LineItem(open == "pf", toggle("pf"), "Provident Fund (PF)", if (r.pfEnabled) rs(amt("Provident")) else "Off",
                 hint = if (r.pfEnabled) "Employee share" + if (r.employerPfInSalary) " \u00b7 employer share ${rs(amt("Employer PF"))} also from CTC" else "" else null) {
                 SoftSwitchRow("Provident Fund (PF)", "Employee share, % of basic", r.pfEnabled) { save(r.copy(pfEnabled = it)) }
                 if (r.pfEnabled) {
@@ -411,21 +441,21 @@ private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, s
                     if (r.employerPfInSalary) NumberField("Employer PF rate", r.employerPfPercent, "%") { save(r.copy(employerPfPercent = it.coerceIn(0.0, 30.0))) }
                 }
             }
-            LineItem(open == "esi", toggle("esi"), "ESI", if (r.esiEnabled) rs(amt("ESI")) else "Off", hint = "Only when gross is \u20B9 21,000 or less") {
+            if (vis("esi")) LineItem(open == "esi", toggle("esi"), "ESI", if (r.esiEnabled) rs(amt("ESI")) else "Off", hint = "Only when gross is \u20B9 21,000 or less") {
                 SoftSwitchRow("ESI", "0.75% of gross \u00b7 only when gross \u2264 \u20B9 21,000", r.esiEnabled) { save(r.copy(esiEnabled = it)) }
                 if (r.esiEnabled) NumberField("ESI rate", r.esiPercent, "%") { save(r.copy(esiPercent = it.coerceIn(0.0, 10.0))) }
             }
-            LineItem(open == "pt", toggle("pt"), "Professional tax", rs(r.professionalTax), hint = "Per month") {
+            if (vis("pt")) LineItem(open == "pt", toggle("pt"), "Professional tax", rs(r.professionalTax), hint = "Per month") {
                 MoneyField("Professional tax (per month)", r.professionalTax) { save(r.copy(professionalTax = it)) }
             }
-            LineItem(open == "insurance", toggle("insurance"), "Insurance", rs(r.insurance), hint = "Health / group premium, per month") {
+            if (vis("insurance")) LineItem(open == "insurance", toggle("insurance"), "Insurance", rs(r.insurance), hint = "Health / group premium, per month") {
                 MoneyField("Insurance (per month)", r.insurance) { save(r.copy(insurance = it)) }
             }
-            LineItem(open == "tds", toggle("tds"), "Income tax (TDS)", rs(if (r.autoTds) amt("Income tax") else r.tds), hint = if (r.autoTds) "Worked out for you" else "Fixed amount") {
+            if (vis("tds")) LineItem(open == "tds", toggle("tds"), "Income tax (TDS)", rs(if (r.autoTds) amt("Income tax") else r.tds), hint = if (r.autoTds) "Worked out for you" else "Fixed amount") {
                 SoftSwitchRow("Work out income tax (TDS) for me", "New tax regime estimate from your yearly salary", r.autoTds) { save(r.copy(autoTds = it)) }
                 if (!r.autoTds) MoneyField("Income tax / TDS (per month)", r.tds) { save(r.copy(tds = it)) }
             }
-            LineItem(open == "gratuity", toggle("gratuity"), "Gratuity", if (r.gratuityInCtc) rs(amt("Gratuity")) else "Off", hint = "Part of your CTC") {
+            if (vis("gratuity")) LineItem(open == "gratuity", toggle("gratuity"), "Gratuity", if (r.gratuityInCtc) rs(amt("Gratuity")) else "Off", hint = "Part of your CTC") {
                 SoftSwitchRow("Gratuity is part of my CTC", "Taken out of CTC each month", r.gratuityInCtc) { save(r.copy(gratuityInCtc = it)) }
                 if (r.gratuityInCtc) NumberField("Gratuity rate", r.gratuityPercent, "%") { save(r.copy(gratuityPercent = it.coerceIn(0.0, 20.0))) }
             }
@@ -445,12 +475,14 @@ private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, s
                 Text("Pick the one your payslip uses. Many companies use \u00f7 30. Leave, sick leave, WFH and holidays are paid.",
                     style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
-            LineItem(open == "loan", toggle("loan"), "Loan / salary advance", rs(r.loanEmi), hint = "Per month") {
+            if (vis("loan")) LineItem(open == "loan", toggle("loan"), "Loan / salary advance", rs(r.loanEmi), hint = "Per month") {
                 MoneyField("Loan / salary advance (per month)", r.loanEmi) { save(r.copy(loanEmi = it)) }
             }
-            LineItem(open == "otherDed", toggle("otherDed"), "Other deductions", rs(r.otherDeductions.sumOf { it.second }), hint = "Canteen, transport\u2026") {
+            if (vis("otherDed")) LineItem(open == "otherDed", toggle("otherDed"), "Other deductions", rs(r.otherDeductions.sumOf { it.second }), hint = "Canteen, transport\u2026") {
                 CustomItems("Add a line", r.otherDeductions) { save(r.copy(otherDeductions = it)) }
             }
+            AddLines(listOf("pf" to "Provident Fund", "esi" to "ESI", "pt" to "Professional tax", "insurance" to "Insurance", "tds" to "Income tax",
+                "gratuity" to "Gratuity", "loan" to "Loan / advance", "otherDed" to "Other").filter { !vis(it.first) }) { open = it }
         }
     }
 }
@@ -462,7 +494,7 @@ private fun MoneyField(label: String, value: Double, onChange: (Double) -> Unit)
 @Composable
 private fun NumberField(label: String, value: Double, unit: String, prefix: Boolean = false, onChange: (Double) -> Unit) {
     val c = Soft.colors
-    var text by remember(label) { mutableStateOf(if (value == 0.0) "" else if (value % 1.0 == 0.0) "%.0f".format(value) else value.toString()) }
+    var text by remember(label) { mutableStateOf(if (value == 0.0) "" else java.math.BigDecimal(value).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()) }
     val unitText: @Composable () -> Unit = { Text(if (prefix) "$unit " else unit, color = c.textSecondary) }
     OutlinedTextField(
         value = text,
