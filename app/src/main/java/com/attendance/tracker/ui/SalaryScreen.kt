@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,6 +57,21 @@ import com.attendance.tracker.report.MonthReports
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
+/** Which editor line a payslip line belongs to (null: one of your own custom lines). */
+private fun lineKey(label: String): String? = when {
+    label.startsWith("Salary") || label.startsWith("CTC") -> "salary"
+    label.startsWith("Overtime") -> "overtime"
+    label.startsWith("Provident") || label.startsWith("Employer PF") -> "pf"
+    label.startsWith("ESI") -> "esi"
+    label.startsWith("Professional") -> "pt"
+    label.startsWith("Insurance") -> "insurance"
+    label.startsWith("Income tax") -> "tds"
+    label.startsWith("Gratuity") -> "gratuity"
+    label.startsWith("Loss of pay") -> "lop"
+    label.startsWith("Loan") -> "loan"
+    else -> null
+}
+
 private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy")
 private fun rs(v: Double) = "₹ %,.0f".format(v)
 
@@ -75,11 +91,12 @@ fun SalaryScreen() {
     // Editing works on a copy (the draft); the saved rules change only on Save.
     var editing by remember { mutableStateOf(rules.monthlyGross <= 0) }
     var draft by remember { mutableStateOf(rules) }
+    var focus by remember { mutableStateOf<String?>(if (rules.monthlyGross <= 0) "salary" else null) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var showBreakdown by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
     val dirty = editing && draft != rules
-    fun startEdit() { draft = rules; editing = true }
+    fun startEdit(line: String? = null) { draft = rules; focus = line; editing = true }
     fun save() {
         AttendanceController.settings.saveSalaryRules(draft, month)
         rules = draft; tick++; editing = false
@@ -96,7 +113,7 @@ fun SalaryScreen() {
     )
 
     if (editing) {
-        SalaryEditorPage(month, draft, rules, report, onChange = { draft = it }, onSave = ::save,
+        SalaryEditorPage(month, draft, rules, report, focus, onChange = { draft = it }, onSave = ::save,
             onCancel = { if (dirty) confirmDiscard = true else editing = false })
         return
     }
@@ -140,8 +157,9 @@ fun SalaryScreen() {
                 MiniAction(if (showBreakdown) "Hide breakdown \u25B4" else "Show full breakdown \u25BE") { showBreakdown = !showBreakdown }
             }
             if (showBreakdown) {
-                BreakdownCard("Earnings", slip.earnings, c.success, "+")
-                BreakdownCard("Deductions", slip.deductions, c.danger, "\u2212", empty = "No deductions this month")
+                Text("Tap any line to enter or change what it needs", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.accent)
+                BreakdownCard("Earnings", slip.earnings, c.success, "+") { startEdit(it) }
+                BreakdownCard("Deductions", slip.deductions, c.danger, "\u2212", empty = "No deductions this month") { startEdit(it) }
                 AttendanceBasis(report)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -185,11 +203,15 @@ fun SalaryScreen() {
 /** The editing page: change the rules on a draft, see the take-home they would give, then Save or Cancel. */
 @Composable
 private fun SalaryEditorPage(
-    month: YearMonth, draft: SalaryRules, saved: SalaryRules, report: MonthReport?,
+    month: YearMonth, draft: SalaryRules, saved: SalaryRules, report: MonthReport?, focus: String?,
     onChange: (SalaryRules) -> Unit, onSave: () -> Unit, onCancel: () -> Unit,
 ) {
     val c = Soft.colors
     val dirty = draft != saved
+    val slipDraft = report?.let {
+        if (draft.monthlyGross <= 0) null else com.attendance.tracker.core.PayCalculator.payslip(draft, it.workingDays, it.overtimeSec, it.absentDays, it.halfDays,
+            month.lengthOfMonth(), com.attendance.tracker.core.TaxTables.financialYearOf(month))
+    }
     val estimate = report?.let {
         com.attendance.tracker.core.PayCalculator.payslip(draft, it.workingDays, it.overtimeSec, it.absentDays, it.halfDays,
             month.lengthOfMonth(), com.attendance.tracker.core.TaxTables.financialYearOf(month)).net
@@ -208,7 +230,7 @@ private fun SalaryEditorPage(
                 Text("Changes apply from ${month.format(monthFmt)} onward; earlier months keep their own salary. Nothing is saved until you tap Save.",
                     style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
             }
-            SalaryEditor(draft, onChange)
+            SalaryEditor(draft, slipDraft, focus, onChange)
             Spacer(Modifier.height(NavBarClearance + 110.dp))
         }
         // Save bar, above the tab bar: what changes, and the two buttons.
@@ -267,7 +289,7 @@ private fun TakeHomeHero(p: Payslip, current: Boolean, rules: SalaryRules, repor
 }
 
 @Composable
-private fun BreakdownCard(title: String, lines: List<PayLine>, color: Color, sign: String, empty: String = "") {
+private fun BreakdownCard(title: String, lines: List<PayLine>, color: Color, sign: String, empty: String = "", onLine: (String) -> Unit = {}) {
     val c = Soft.colors
     SoftCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -277,7 +299,8 @@ private fun BreakdownCard(title: String, lines: List<PayLine>, color: Color, sig
         Spacer(Modifier.height(8.dp))
         if (lines.isEmpty()) Text(empty, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         lines.forEach { l ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale { onLine(lineKey(l.label) ?: if (sign == "+") "otherEarn" else "otherDed") }
+                .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(color))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
@@ -285,6 +308,7 @@ private fun BreakdownCard(title: String, lines: List<PayLine>, color: Color, sig
                     if (l.note.isNotBlank()) Text(l.note, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                 }
                 Text("$sign ${rs(l.amount)}", style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
+                Text("\u203A", Modifier.padding(start = 8.dp), color = c.accent, style = MaterialTheme.typography.titleMedium)
             }
         }
     }
@@ -308,101 +332,125 @@ private fun AttendanceBasis(r: MonthReport) {
 
 // ───────────────────────────── editor ─────────────────────────────
 
+/** One pay line: its name and amount; tap it and its own inputs open right underneath. */
 @Composable
-private fun SalaryEditor(r: SalaryRules, save: (SalaryRules) -> Unit) {
+private fun LineItem(open: Boolean, onToggle: () -> Unit, title: String, amount: String, hint: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    val c = Soft.colors
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale(onToggle).padding(vertical = 12.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
+            Text(amount, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
+            Spacer(Modifier.width(8.dp))
+            Text(if (open) "\u25B4" else "\u25BE", color = c.accent)
+        }
+        if (open) Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
+    }
+}
+
+/** Every line of the payslip as a tappable row. Open one and fill in what it needs: amount, rate, on / off. */
+@Composable
+private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, save: (SalaryRules) -> Unit) {
     val c = Soft.colors
     val netH = AttendanceController.settings.settings.value.schedule.netMinutes / 60.0
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    var open by remember { mutableStateOf(initialOpen) }
+    fun toggle(k: String): () -> Unit = { open = if (open == k) null else k }
+    fun amt(vararg prefixes: String): Double = slip?.let { p -> (p.earnings + p.deductions).filter { l -> prefixes.any { l.label.startsWith(it) } }.sumOf { it.amount } } ?: 0.0
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SoftCard {
-            CardHeader(painterResource(R.drawable.ic_rupee), "Earnings", null, c.success, c.successSoft)
-            Spacer(Modifier.height(12.dp))
-            MoneyField(if (r.employerPfInSalary) "Monthly CTC (salary before all deductions)" else "Monthly gross salary", r.monthlyGross) { save(r.copy(monthlyGross = it)) }
-            if (r.employerPfInSalary) Text("Employer PF, employee PF, PT and insurance are all taken from this CTC.",
-                style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-            Spacer(Modifier.height(10.dp))
-            MoneyField("Overtime pay per hour", r.overtimeRatePerHour) { save(r.copy(overtimeRatePerHour = it)) }
-            if (r.monthlyGross > 0 && r.overtimeRatePerHour == 0.0) {
-                val hourly = r.monthlyGross / 26 / netH
-                Spacer(Modifier.height(8.dp))
-                MiniAction("Use your hourly rate: ₹ %.0f / h".format(hourly)) { save(r.copy(overtimeRatePerHour = Math.round(hourly).toDouble())) }
+            CardHeader(painterResource(R.drawable.ic_rupee), "Earnings", "Tap a line to fill it in", c.success, c.successSoft)
+            Spacer(Modifier.height(4.dp))
+            LineItem(open == "salary", toggle("salary"), if (r.employerPfInSalary) "CTC (monthly)" else "Gross salary", rs(r.monthlyGross)) {
+                MoneyField(if (r.employerPfInSalary) "Monthly CTC (salary before all deductions)" else "Monthly gross salary", r.monthlyGross) { save(r.copy(monthlyGross = it)) }
+                if (r.employerPfInSalary) Text("Employer PF, employee PF, PT and insurance are all taken from this CTC.",
+                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
-            Spacer(Modifier.height(10.dp))
-            CustomItems("Other earnings (incentive, allowance…)", r.otherEarnings) { save(r.copy(otherEarnings = it)) }
+            LineItem(open == "overtime", toggle("overtime"), "Overtime", if (r.overtimeRatePerHour > 0) "${rs(r.overtimeRatePerHour)} / h" else "Not set",
+                hint = if (r.overtimeRatePerHour > 0) "Paid for time worked after logout" else "Add a rate to include overtime pay") {
+                MoneyField("Overtime pay per hour", r.overtimeRatePerHour) { save(r.copy(overtimeRatePerHour = it)) }
+                if (r.monthlyGross > 0 && r.overtimeRatePerHour == 0.0) {
+                    val hourly = r.monthlyGross / 26 / netH
+                    MiniAction("Use your hourly rate: \u20B9 %.0f / h".format(hourly)) { save(r.copy(overtimeRatePerHour = Math.round(hourly).toDouble())) }
+                }
+            }
+            LineItem(open == "otherEarn", toggle("otherEarn"), "Other earnings", rs(r.otherEarnings.sumOf { it.second }), hint = "Incentive, allowance\u2026") {
+                CustomItems("Add a line", r.otherEarnings) { save(r.copy(otherEarnings = it)) }
+            }
         }
 
         SoftCard {
-            CardHeader(painterResource(R.drawable.ic_shield), "Statutory deductions", "As on most Indian payslips", c.danger, c.dangerSoft)
-            Spacer(Modifier.height(6.dp))
-            SoftSwitchRow("Provident Fund (PF)", "Employee share, % of basic", r.pfEnabled) { save(r.copy(pfEnabled = it)) }
-            if (r.pfEnabled) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.weight(1f)) { NumberField(if (r.employerPfInSalary) "Basic (% of CTC)" else "Basic (% of gross)", r.basicPercent, "%") { save(r.copy(basicPercent = it.coerceIn(1.0, 100.0))) } }
-                    Box(Modifier.weight(1f)) { NumberField("PF rate", r.pfPercent, "%") { save(r.copy(pfPercent = it.coerceIn(0.0, 30.0))) } }
+            CardHeader(painterResource(R.drawable.ic_shield), "Deductions", "Tap a line to fill it in", c.danger, c.dangerSoft)
+            Spacer(Modifier.height(4.dp))
+            LineItem(open == "pf", toggle("pf"), "Provident Fund (PF)", if (r.pfEnabled) rs(amt("Provident")) else "Off",
+                hint = if (r.pfEnabled) "Employee share" + if (r.employerPfInSalary) " \u00b7 employer share ${rs(amt("Employer PF"))} also from CTC" else "" else null) {
+                SoftSwitchRow("Provident Fund (PF)", "Employee share, % of basic", r.pfEnabled) { save(r.copy(pfEnabled = it)) }
+                if (r.pfEnabled) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.weight(1f)) { NumberField(if (r.employerPfInSalary) "Basic (% of CTC)" else "Basic (% of gross)", r.basicPercent, "%") { save(r.copy(basicPercent = it.coerceIn(1.0, 100.0))) } }
+                        Box(Modifier.weight(1f)) { NumberField("PF rate", r.pfPercent, "%") { save(r.copy(pfPercent = it.coerceIn(0.0, 30.0))) } }
+                    }
+                    Text("PF calculated on basic up to", style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
+                    val capSel = if (!r.pfCapOn) 0.0 else r.pfCapBasic
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0.0 to "No limit", 15_000.0 to "\u20B9 15,000", 25_000.0 to "\u20B9 25,000").forEach { (v, label) ->
+                            val sel = capSel == v
+                            Box(Modifier.weight(1f).height(46.dp).clip(Soft.tileShape).background(if (sel) c.accent else c.cardMuted)
+                                .pressScale { save(if (v == 0.0) r.copy(pfCapOn = false) else r.copy(pfCapOn = true, pfCapBasic = v)) },
+                                contentAlignment = Alignment.Center) {
+                                Text(label, color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                    Text(if (r.pfCapOn) "Max PF %s / month (%.0f%% of \u20B9 %,.0f)".format(rs(r.pfCapBasic * r.pfPercent / 100), r.pfPercent, r.pfCapBasic)
+                        else "PF on your full basic, no ceiling", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    SoftSwitchRow("Employer PF is part of my salary", "Employer share also comes off your pay (CTC)", r.employerPfInSalary) { save(r.copy(employerPfInSalary = it)) }
+                    if (r.employerPfInSalary) NumberField("Employer PF rate", r.employerPfPercent, "%") { save(r.copy(employerPfPercent = it.coerceIn(0.0, 30.0))) }
                 }
-                // PF wage ceiling: none, ₹15,000 (statutory) or ₹25,000 — pick what your payslip uses.
-                Text("PF calculated on basic up to", style = MaterialTheme.typography.titleSmall, color = c.textSecondary,
-                    modifier = Modifier.padding(top = 8.dp))
-                Spacer(Modifier.height(6.dp))
-                val capSel = if (!r.pfCapOn) 0.0 else r.pfCapBasic
+            }
+            LineItem(open == "esi", toggle("esi"), "ESI", if (r.esiEnabled) rs(amt("ESI")) else "Off", hint = "Only when gross is \u20B9 21,000 or less") {
+                SoftSwitchRow("ESI", "0.75% of gross \u00b7 only when gross \u2264 \u20B9 21,000", r.esiEnabled) { save(r.copy(esiEnabled = it)) }
+                if (r.esiEnabled) NumberField("ESI rate", r.esiPercent, "%") { save(r.copy(esiPercent = it.coerceIn(0.0, 10.0))) }
+            }
+            LineItem(open == "pt", toggle("pt"), "Professional tax", rs(r.professionalTax), hint = "Per month") {
+                MoneyField("Professional tax (per month)", r.professionalTax) { save(r.copy(professionalTax = it)) }
+            }
+            LineItem(open == "insurance", toggle("insurance"), "Insurance", rs(r.insurance), hint = "Health / group premium, per month") {
+                MoneyField("Insurance (per month)", r.insurance) { save(r.copy(insurance = it)) }
+            }
+            LineItem(open == "tds", toggle("tds"), "Income tax (TDS)", rs(if (r.autoTds) amt("Income tax") else r.tds), hint = if (r.autoTds) "Worked out for you" else "Fixed amount") {
+                SoftSwitchRow("Work out income tax (TDS) for me", "New tax regime estimate from your yearly salary", r.autoTds) { save(r.copy(autoTds = it)) }
+                if (!r.autoTds) MoneyField("Income tax / TDS (per month)", r.tds) { save(r.copy(tds = it)) }
+            }
+            LineItem(open == "gratuity", toggle("gratuity"), "Gratuity", if (r.gratuityInCtc) rs(amt("Gratuity")) else "Off", hint = "Part of your CTC") {
+                SoftSwitchRow("Gratuity is part of my CTC", "Taken out of CTC each month", r.gratuityInCtc) { save(r.copy(gratuityInCtc = it)) }
+                if (r.gratuityInCtc) NumberField("Gratuity rate", r.gratuityPercent, "%") { save(r.copy(gratuityPercent = it.coerceIn(0.0, 20.0))) }
+            }
+            LineItem(open == "lop", toggle("lop"), "Loss of pay (LOP)", rs(amt("Loss of pay")), hint = "Absent and half days") {
+                SoftSwitchRow("Absent days", "Working day with no punches and no leave mark", r.deductAbsent) { save(r.copy(deductAbsent = it)) }
+                SoftSwitchRow("Half days", "Half a day's pay", r.deductHalfDay) { save(r.copy(deductHalfDay = it)) }
+                Text("One day's pay =", style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0.0 to "No limit", 15_000.0 to "₹ 15,000", 25_000.0 to "₹ 25,000").forEach { (v, label) ->
-                        val sel = capSel == v
-                        Box(Modifier.weight(1f).height(46.dp).clip(Soft.tileShape).background(if (sel) c.accent else c.cardMuted)
-                            .pressScale { save(if (v == 0.0) r.copy(pfCapOn = false) else r.copy(pfCapOn = true, pfCapBasic = v)) },
+                    listOf("working" to "\u00f7 working\ndays", "30" to "\u00f7 30", "calendar" to "\u00f7 days in\nmonth", "26" to "\u00f7 26").forEach { (v, label) ->
+                        val sel = r.dayBasis == v
+                        Box(Modifier.weight(1f).height(52.dp).clip(Soft.tileShape).background(if (sel) c.accent else c.cardMuted).pressScale { save(r.copy(dayBasis = v)) },
                             contentAlignment = Alignment.Center) {
-                            Text(label, color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelLarge)
+                            Text(label, color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
                         }
                     }
                 }
-                Text(if (r.pfCapOn) "Max PF %s / month (%.0f%% of ₹ %,.0f)".format(rs(r.pfCapBasic * r.pfPercent / 100), r.pfPercent, r.pfCapBasic)
-                    else "PF on your full basic, no ceiling",
-                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
-                SoftSwitchRow("Employer PF is part of my salary", "Employer share also comes off your pay (CTC)", r.employerPfInSalary) { save(r.copy(employerPfInSalary = it)) }
-                if (r.employerPfInSalary) NumberField("Employer PF rate", r.employerPfPercent, "%") { save(r.copy(employerPfPercent = it.coerceIn(0.0, 30.0))) }
+                Text("Pick the one your payslip uses. Many companies use \u00f7 30. Leave, sick leave, WFH and holidays are paid.",
+                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
-            SoftSwitchRow("ESI", "0.75% of gross · only when gross ≤ ₹ 21,000", r.esiEnabled) { save(r.copy(esiEnabled = it)) }
-            if (r.esiEnabled) NumberField("ESI rate", r.esiPercent, "%") { save(r.copy(esiPercent = it.coerceIn(0.0, 10.0))) }
-            Spacer(Modifier.height(10.dp))
-            MoneyField("Professional tax (per month)", r.professionalTax) { save(r.copy(professionalTax = it)) }
-            Spacer(Modifier.height(10.dp))
-            MoneyField("Insurance (per month)", r.insurance) { save(r.copy(insurance = it)) }
-            Spacer(Modifier.height(10.dp))
-            SoftSwitchRow("Work out income tax (TDS) for me", "New tax regime estimate from your yearly salary", r.autoTds) { save(r.copy(autoTds = it)) }
-            if (!r.autoTds) MoneyField("Income tax / TDS (per month)", r.tds) { save(r.copy(tds = it)) }
-            Spacer(Modifier.height(6.dp))
-            SoftSwitchRow("Gratuity is part of my CTC", "Taken out of CTC each month", r.gratuityInCtc) { save(r.copy(gratuityInCtc = it)) }
-            if (r.gratuityInCtc) NumberField("Gratuity rate", r.gratuityPercent, "%") { save(r.copy(gratuityPercent = it.coerceIn(0.0, 20.0))) }
-        }
-
-        SoftCard {
-            CardHeader(painterResource(R.drawable.ic_clock), "Attendance deductions", "Loss of pay (LOP)", c.warning, c.warningSoft)
-            Spacer(Modifier.height(6.dp))
-            SoftSwitchRow("Absent days", "Working day with no punches and no leave mark", r.deductAbsent) { save(r.copy(deductAbsent = it)) }
-            SoftSwitchRow("Half days", "Half a day's pay", r.deductHalfDay) { save(r.copy(deductHalfDay = it)) }
-            Spacer(Modifier.height(8.dp))
-            Text("One day's pay =", style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("working" to "÷ working\ndays", "30" to "÷ 30", "calendar" to "÷ days in\nmonth", "26" to "÷ 26").forEach { (v, label) ->
-                    val sel = r.dayBasis == v
-                    Box(Modifier.weight(1f).height(52.dp).clip(Soft.tileShape).background(if (sel) c.accent else c.cardMuted).pressScale { save(r.copy(dayBasis = v)) },
-                        contentAlignment = Alignment.Center) {
-                        Text(label, color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelMedium,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    }
-                }
+            LineItem(open == "loan", toggle("loan"), "Loan / salary advance", rs(r.loanEmi), hint = "Per month") {
+                MoneyField("Loan / salary advance (per month)", r.loanEmi) { save(r.copy(loanEmi = it)) }
             }
-            Text("Pick the one your payslip uses for loss of pay. Many companies use \u00f7 30.",
-                style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-            Text("Leave, sick leave, WFH and holidays are paid.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-        }
-
-        SoftCard {
-            CardHeader(painterResource(R.drawable.ic_rupee), "Other deductions", "Loans, advances and anything else", c.accent, c.accentSoft)
-            Spacer(Modifier.height(12.dp))
-            MoneyField("Loan / salary advance (per month)", r.loanEmi) { save(r.copy(loanEmi = it)) }
-            Spacer(Modifier.height(10.dp))
-            CustomItems("Your own deductions (canteen, transport, insurance…)", r.otherDeductions) { save(r.copy(otherDeductions = it)) }
+            LineItem(open == "otherDed", toggle("otherDed"), "Other deductions", rs(r.otherDeductions.sumOf { it.second }), hint = "Canteen, transport\u2026") {
+                CustomItems("Add a line", r.otherDeductions) { save(r.copy(otherDeductions = it)) }
+            }
         }
     }
 }
