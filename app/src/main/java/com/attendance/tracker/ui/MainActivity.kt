@@ -178,6 +178,8 @@ private fun MainContent() {
     // A shared Google Maps location opens Setup.
     LaunchedEffect(UiChrome.sharedLink) { if (UiChrome.sharedLink != null) tab = 2 }
     LaunchedEffect(UiChrome.requestTab) { UiChrome.requestTab?.let { tab = it; UiChrome.requestTab = null } }
+    // Like WhatsApp: Back on any other tab returns to Today (the home screen); Back on Today leaves the app.
+    androidx.activity.compose.BackHandler(enabled = tab != 0) { tab = 0 }
     Box(Modifier.fillMaxSize().background(Soft.colors.background)) {
         AnimatedContent(
             targetState = tab,
