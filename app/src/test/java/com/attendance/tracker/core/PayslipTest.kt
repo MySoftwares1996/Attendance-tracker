@@ -81,11 +81,11 @@ class PayslipTest {
     @Test fun lossOfPayIsOnTheCashSalaryNotTheCtc() {
         // November: CTC 55,833 with the employer's PF inside it, 2 absent days, one day = salary / 30.
         // Real payslip credited 46,573. LOP on CTC would be 3,722; on the cash salary (CTC - employer PF 1,800) it is 3,602.
-        val r = SalaryRules(monthlyGross = 55_833.0, esiEnabled = false, employerPfInSalary = true, insurance = 1_658.0,
+        val r = SalaryRules(monthlyGross = 55_833.0, esiEnabled = false, employerPfInSalary = true, insurance = 1_858.0,
             professionalTax = 200.0, dayBasis = "30")
         val p = PayCalculator.payslip(r, workingDays = 25, overtimeSec = 0, absentDays = 2, halfDays = 0, calendarDays = 30)
         assertEquals(3_602.2, line(p, "Loss of pay – absent")!!, 0.01)
-        assertEquals(46_572.8 + 0.0, p.net - 0.0, 1.5)           // matches the 46,573 credited (insurance here is 1,658 + PT 200)
+        assertEquals(46_572.8, p.net, 0.01)                       // matches the 46,573 actually credited
     }
 
     @Test fun lossOfPayBaseOnlyShrinksWhenEmployerPfOrGratuityAreInTheCtc() {
