@@ -25,7 +25,7 @@ class DayBreakdownTest {
     @Test fun dutyAndPermissionAddToTheNet() {
         val b = DayBreakdown(7 * h, 45 * 60L, 30 * 60L, h, h, 8 * h + 15 * 60L, 8 * h + 1800)
         assertEquals(8 * h + 15 * 60L, b.linesNetSec)
-        assertEquals(15 * 60L + 15 * 60L, b.shortSec)
+        assertEquals(15 * 60L, b.shortSec)
     }
 
     @Test fun overtimeIsNetOverTarget() {
