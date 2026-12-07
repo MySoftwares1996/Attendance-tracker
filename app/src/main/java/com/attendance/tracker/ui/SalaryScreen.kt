@@ -219,7 +219,9 @@ fun SalaryScreen() {
             }
 
             // Got paid? Compare with what reached the bank
-            if (showCredited) CreditedCard(month, slip.net)
+            if (showCredited) CreditedCard(month, slip.net, slip,
+                com.attendance.tracker.core.PayCalculator.lopBase(rules) /
+                    com.attendance.tracker.core.PayCalculator.dayDivisor(rules, report.workingDays, month.lengthOfMonth()).coerceAtLeast(1))
             else SoftCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val got = AttendanceController.settings.creditedPay[month.toString()]
@@ -633,7 +635,7 @@ private fun YearSummaryCard(year: Int, rules: SalaryRules) {
 
 /** What actually reached your bank this month, and how far it is from the estimate. */
 @Composable
-private fun CreditedCard(month: YearMonth, estimate: Double) {
+private fun CreditedCard(month: YearMonth, estimate: Double, slip: com.attendance.tracker.core.Payslip, perDay: Double) {
     val c = Soft.colors
     val key = month.toString()
     var text by remember(key) { mutableStateOf(AttendanceController.settings.creditedPay[key]?.let { "%.0f".format(it) } ?: "") }
@@ -657,6 +659,10 @@ private fun CreditedCard(month: YearMonth, estimate: Double) {
                 },
                 style = MaterialTheme.typography.bodyMedium, color = if (kotlin.math.abs(diff) < 1) c.success else c.warning,
             )
+            com.attendance.tracker.core.PayReconcile.hints(diff, slip, perDay).forEach { hint ->
+                Spacer(Modifier.height(4.dp))
+                Text("\u2022 $hint", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
         }
     }
 }

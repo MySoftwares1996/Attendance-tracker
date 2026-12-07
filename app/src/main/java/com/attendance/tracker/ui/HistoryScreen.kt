@@ -192,7 +192,7 @@ fun HistoryScreen() {
             }
             item { RegularisationCard(month, markTick to st.today.punches.size) }
             item { key(markTick) { LeavesCard() } }
-            if (report != null) item { MonthSummary(report, onPdf = { ReportExporter.sharePdf(ctx, report) }, onCsv = { ReportExporter.shareCsv(ctx, report) }) }
+            if (report != null) item { MonthSummary(report, onPdf = { ReportExporter.sharePdf(ctx, report) }, onCsv = { ReportExporter.shareCsv(ctx, report) }, onImage = { runCatching { ReportExporter.shareMonthCard(ctx, report) } }) }
         } else {
             item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -330,7 +330,7 @@ private fun MonthCalendar(r: MonthReport, selected: LocalDate, picked: Set<Local
 }
 
 @Composable
-private fun MonthSummary(r: MonthReport, onPdf: () -> Unit, onCsv: () -> Unit) {
+private fun MonthSummary(r: MonthReport, onPdf: () -> Unit, onCsv: () -> Unit, onImage: () -> Unit) {
     val c = Soft.colors
     SoftCard {
         CardHeader(painterResource(R.drawable.ic_clock), "${r.month.format(monthTitle)} summary")
@@ -349,6 +349,8 @@ private fun MonthSummary(r: MonthReport, onPdf: () -> Unit, onCsv: () -> Unit) {
             SoftButton("HR report (PDF)", onPdf, Modifier.weight(1f))
             SoftGhostButton("Excel (CSV)", onCsv, Modifier.weight(1f))
         }
+        Spacer(Modifier.height(8.dp))
+        SoftGhostButton("Share as picture", onImage, Modifier.fillMaxWidth())
     }
 }
 
@@ -409,6 +411,13 @@ private fun DayCard(day: LocalDate, sum: com.attendance.tracker.DaySummary, even
         }
         AnimatedVisibility(expanded && !day.isAfter(LocalDate.now()), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Column(Modifier.padding(top = 16.dp)) {
+                if (hasPunch) {
+                    HowCounted(com.attendance.tracker.core.DayBreakdown(
+                        officeSec = officeSec, dutySec = dutySec, permissionSec = perm * 60L, lunchTakenSec = lunch,
+                        allowanceSec = AttendanceController.lunchAllowanceSec(day), netSec = net,
+                        targetSec = AttendanceController.netTargetSec(day)), isToday = day == LocalDate.now())
+                    Spacer(Modifier.height(14.dp))
+                }
                 events.forEachIndexed { i, e -> TimelineRow(e, last = i == events.lastIndex) }
                 androidx.compose.foundation.layout.FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -460,5 +469,34 @@ private fun TimelineRow(e: AttendanceEvent, last: Boolean) {
             val acc = e.accuracyM?.let { " · ±${it.toInt()} m" } ?: ""
             Text(e.detail + acc, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         }
+    }
+}
+
+/** "How this was worked out": every line that makes up the day's net hours. */
+@Composable
+private fun HowCounted(b: com.attendance.tracker.core.DayBreakdown, isToday: Boolean) {
+    val c = Soft.colors
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.cardMuted).padding(12.dp)) {
+        Text("How this was worked out", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+        Spacer(Modifier.height(6.dp))
+        InfoLine("In the office", fmtDuration(b.officeSec))
+        if (b.dutySec > 0) InfoLine("On duty", "+ " + fmtDuration(b.dutySec), c.success)
+        if (b.permissionSec > 0) InfoLine("Permission", "+ " + fmtDuration(b.permissionSec), c.success)
+        InfoLine("Lunch taken (not counted)", fmtDuration(b.lunchTakenSec))
+        if (b.allowanceSec > 0) InfoLine("Lunch allowance", fmtDuration(b.allowanceSec))
+        if (b.unusedAllowanceSec > 0) InfoLine("Allowance not used", "\u2212 " + fmtDuration(b.unusedAllowanceSec), c.warning)
+        InfoLine("Net worked", fmtDuration(b.netSec), c.accent)
+        Text(
+            when {
+                b.overtimeSec > 0 -> "Target ${fmtDuration(b.targetSec)} \u00b7 overtime ${fmtDuration(b.overtimeSec)}"
+                b.shortSec > 0 -> "Target ${fmtDuration(b.targetSec)} \u00b7 ${fmtDuration(b.shortSec)} to go"
+                else -> "Target ${fmtDuration(b.targetSec)} met"
+            },
+            style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+        )
+        if (b.stillCounting && isToday) Text(
+            "Today is still running: the unused lunch allowance comes off later, so the net counts up from arrival.",
+            style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+        )
     }
 }

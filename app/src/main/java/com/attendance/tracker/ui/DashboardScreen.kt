@@ -349,6 +349,8 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
             },
             onDismiss = { item -> AttendanceController.settings.reviewDismissed = AttendanceController.settings.reviewDismissed + item.key; reviewTick++ })
 
+        SetupCoachCard(permTick, onOpenSetup)
+
         // ── questions waiting for you ──
         // Left early with hours still short: offer permission first (On duty is the other choice).
         val early = remember(st.status, st.today.punches.size, now / 60_000, AttendanceController.permissionMin(LocalDate.now())) {
@@ -1109,5 +1111,56 @@ private fun LeaveByCard(sug: com.attendance.tracker.LeaveBySuggestion, onHide: (
                 }
             }
         }
+    }
+}
+
+/** First-week checklist for accurate punches; hides itself when everything is done (or when dismissed). */
+@Composable
+private fun SetupCoachCard(permTick: Int, onOpenSetup: () -> Unit) {
+    val ctx = LocalContext.current
+    val c = Soft.colors
+    val prefs = remember { ctx.getSharedPreferences("perm", Context.MODE_PRIVATE) }
+    var tick by remember { mutableIntStateOf(0) }
+    val progress = rememberInBackground(permTick, tick, AttendanceController.state.collectAsStateWithLifecycle().value.today.punches.size) {
+        val office = AttendanceController.settings.settings.value.office
+        val now = System.currentTimeMillis()
+        val auto = AttendanceController.db.events(now - 60L * 86_400_000L, now + 1).any {
+            it.type == EventType.CHECK_IN && !it.detail.startsWith(AttendanceController.MANUAL_PREFIX)
+        }
+        com.attendance.tracker.core.SetupCoach.progress(
+            office = office != null, gate = office?.gates?.isNotEmpty() == true,
+            location = PermissionsManager.hasPrecise(ctx) && PermissionsManager.hasBackground(ctx),
+            battery = PermissionsManager.batteryUnrestricted(ctx), firstPunch = auto,
+            hours = prefs.getBoolean("coachHours", false),
+        )
+    } ?: return
+    if (progress.complete || prefs.getBoolean("coachHidden", false)) return
+    SoftCard {
+        Text("Get punches right", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+        Text("${progress.doneCount} of ${progress.total} done", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().height(8.dp).clip(Soft.pillShape).background(c.cardMuted)) {
+            if (progress.fraction > 0f) Box(Modifier.weight(progress.fraction).fillMaxHeight().background(c.success))
+            if (progress.fraction < 1f) Spacer(Modifier.weight(1f - progress.fraction))
+        }
+        Spacer(Modifier.height(6.dp))
+        progress.items.forEach { item ->
+            Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale {
+                if (item.step == com.attendance.tracker.core.SetupCoach.Step.HOURS && !item.done) { prefs.edit().putBoolean("coachHours", true).apply(); tick++ }
+                if (!item.done) onOpenSetup()
+            }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(22.dp).clip(CircleShape).background(if (item.done) c.success else c.cardMuted), contentAlignment = Alignment.Center) {
+                    if (item.done) Text("\u2713", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(item.step.title, style = MaterialTheme.typography.bodyMedium, color = if (item.done) c.textSecondary else c.textPrimary)
+                    if (!item.done) Text(item.step.hint, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text("Hide this", Modifier.clip(Soft.pillShape).pressScale { prefs.edit().putBoolean("coachHidden", true).apply(); tick++ }.padding(horizontal = 10.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
     }
 }
