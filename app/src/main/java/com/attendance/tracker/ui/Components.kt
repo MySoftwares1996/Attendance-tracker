@@ -315,3 +315,37 @@ fun <T : Any> rememberCachedInBackground(cacheKey: String, vararg keys: Any?, bl
     }
     return state.value
 }
+
+/**
+ * The big gradient card every tab opens with (same look as Today's): small label, one large figure,
+ * a line under it and up to three small stats along the bottom.
+ */
+@Composable
+fun PageHero(
+    label: String, value: String, sub: String,
+    stats: List<Pair<String, String>> = emptyList(),
+    from: Color = Color(0xFF6C7BFF), to: Color = Color(0xFF3F4FD8),
+    onClick: (() -> Unit)? = null,
+) {
+    val shape = Soft.cardShape
+    var m = Modifier.fillMaxWidth()
+        .shadow(26.dp, shape, ambientColor = to.copy(alpha = 0.45f), spotColor = to.copy(alpha = 0.45f))
+        .clip(shape).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(from, to)))
+    if (onClick != null) m = m.pressScale(onClick)
+    Column(m.padding(20.dp)) {
+        Text(label, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
+        Text(value, color = Color.White, style = MaterialTheme.typography.displaySmall, maxLines = 1)
+        Text(sub, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium)
+        if (stats.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                stats.take(3).forEach { (l, v) ->
+                    Column(Modifier.weight(1f)) {
+                        Text(l, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        Text(v, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}

@@ -127,6 +127,14 @@ fun HistoryScreen() {
                 }
             }
         }
+        if (calendarMode && report != null) item {
+            PageHero(
+                label = "${report.month.format(monthTitle).uppercase()} \u00b7 AVERAGE PER DAY",
+                value = report.avgSec?.let { fmtDuration(it) } ?: "\u2014",
+                sub = "net worked \u00b7 ${fmtDuration(report.totalSec)} in total",
+                stats = listOf("Present" to "${report.presentDays}", "Absent" to "${report.absentDays}", "Overtime" to fmtDuration(report.overtimeSec)),
+            )
+        }
         if (calendarMode) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {

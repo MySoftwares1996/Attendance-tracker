@@ -314,20 +314,12 @@ private fun SalaryEditorPage(
 
 @Composable
 private fun TakeHomeHero(p: Payslip, month: YearMonth, report: MonthReport) {
-    val shape = Soft.cardShape
-    val a = Color(0xFF34D3A0); val b = Color(0xFF12A97A)
-    Column(
-        Modifier.fillMaxWidth().shadow(24.dp, shape, ambientColor = b.copy(alpha = 0.4f), spotColor = b.copy(alpha = 0.4f))
-            .clip(shape).background(Brush.linearGradient(listOf(a, b))).padding(22.dp),
-    ) {
-        Text("TAKE-HOME THIS MONTH", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
-        Text(rs(p.net), color = Color.White, style = MaterialTheme.typography.displaySmall)
-        Spacer(Modifier.height(6.dp))
-        Text("Paid in ${month.plusMonths(1).month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())} \u00b7 estimate",
-            color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium)
-        Text("${report.presentDays} present \u00b7 ${report.absentDays} absent \u00b7 ${report.leaveDays} leave",
-            color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodySmall)
-    }
+    PageHero(
+        "TAKE-HOME THIS MONTH", rs(p.net),
+        "Paid in ${month.plusMonths(1).month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())} \u00b7 estimate",
+        listOf("Present" to "${report.presentDays}", "Absent" to "${report.absentDays}", "Leave" to "${report.leaveDays}"),
+        from = Color(0xFF34D3A0), to = Color(0xFF12A97A),
+    )
 }
 
 @Composable

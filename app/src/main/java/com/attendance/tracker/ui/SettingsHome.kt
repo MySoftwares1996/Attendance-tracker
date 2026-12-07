@@ -234,21 +234,14 @@ internal fun SettingsHome(s: AppSettings, open: (Page) -> Unit) {
     // ── one status line ──
     val h = health
     val ok = (h?.problems ?: 0) == 0
-    SoftCard(onClick = { open(Page.CHECK) }, padding = 14.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(46.dp).clip(RoundedCornerShape(50)).background(if (h == null) c.cardMuted else if (ok) c.successSoft else c.warningSoft),
-                contentAlignment = Alignment.Center) {
-                Text(h?.score?.toString() ?: "\u2026", style = MaterialTheme.typography.titleMedium, color = if (ok) c.success else c.warning)
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(when { h == null -> "Checking auto-punch\u2026"; ok -> "Auto-punch is ready"; else -> "${h.problems} thing${if (h.problems == 1) "" else "s"} to fix" },
-                    style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                Text("Permissions, battery and GPS", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-            }
-            Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight), null, tint = c.textSecondary)
-        }
-    }
+    PageHero(
+        label = "AUTO-PUNCH", value = h?.let { "${it.score}/100" } ?: "\u2026",
+        sub = when { h == null -> "Checking\u2026"; ok -> "Auto-punch is ready"; else -> "${h.problems} thing${if (h.problems == 1) "" else "s"} to fix \u00b7 tap to fix" },
+        stats = listOf("Office" to (s.office?.name?.takeIf { it.isNotBlank() } ?: "Not set"), "Gates" to "${s.office?.gates?.size ?: 0}",
+            "Net hours" to "${sc.netMinutes / 60}h ${sc.netMinutes % 60}m"),
+        from = if (h == null || ok) Color(0xFF34D3A0) else Color(0xFFFFB347), to = if (h == null || ok) Color(0xFF12A97A) else Color(0xFFF08A1C),
+        onClick = { open(Page.CHECK) },
+    )
 
     // ── five categories ──
     val o = s.office
