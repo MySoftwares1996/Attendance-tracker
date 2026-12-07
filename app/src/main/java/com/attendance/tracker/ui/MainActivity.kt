@@ -1,5 +1,9 @@
 package com.attendance.tracker.ui
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -178,13 +182,33 @@ private fun MainContent() {
     // A shared Google Maps location opens Setup.
     LaunchedEffect(UiChrome.sharedLink) { if (UiChrome.sharedLink != null) tab = 2 }
     LaunchedEffect(UiChrome.requestTab) { UiChrome.requestTab?.let { tab = it; UiChrome.requestTab = null } }
-    Box(Modifier.fillMaxSize().background(Soft.colors.background)) {
+    // Tabs in the order of the bottom bar, so swiping and sliding follow it.
+    val order = remember { listOf(0, 1, 3, 4, 2) }
+    fun go(delta: Int) {
+        val i = order.indexOf(tab)
+        order.getOrNull(i + delta)?.let { tab = it }
+    }
+    // Back from any other tab goes to Today first (like WhatsApp), then leaves the app.
+    androidx.activity.compose.BackHandler(enabled = tab != 0 && !UiChrome.fullScreen) { tab = 0 }
+    Box(
+        Modifier.fillMaxSize().background(Soft.colors.background).pointerInput(UiChrome.fullScreen, tab) {
+            if (UiChrome.fullScreen) return@pointerInput
+            var total = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { total = 0f },
+                onDragEnd = { if (total <= -140f) go(1) else if (total >= 140f) go(-1) },
+                onDragCancel = { total = 0f },
+                onHorizontalDrag = { _, dx -> total += dx },
+            )
+        },
+    ) {
         AnimatedContent(
             targetState = tab,
             transitionSpec = {
-                (fadeIn(tween(320, easing = FastOutSlowInEasing)) +
-                    slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 24 }) togetherWith
-                    fadeOut(tween(180))
+                val dir = if (order.indexOf(targetState) >= order.indexOf(initialState)) 1 else -1
+                (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                    slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { dir * it / 6 }) togetherWith
+                    (fadeOut(tween(160)) + slideOutHorizontally(tween(260)) { -dir * it / 8 })
             },
             label = "tabs",
             modifier = if (UiChrome.fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding(),
