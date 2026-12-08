@@ -272,19 +272,14 @@ fun InsightsScreen(onOpenSetup: (String) -> Unit) {
             // Month-wise: the take-home estimate (tap → Salary). Date range: total worked in the range.
             val slip = d.monthReport?.payslip()
             if (slip != null) {
-                SoftCard(onClick = { onOpenSetup("salary") }) {
-                    Text("$shortName take-home (estimate)", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-                    Text("\u20B9 %,.0f".format(slip.net), style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
-                    Text("Salary \u20B9 %,.0f \u2212 deductions \u20B9 %,.0f \u00b7 tap for details".format(slip.gross, slip.totalDeductions),
-                        style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                }
-            } else if (!per.monthWise) {
-                SoftCard {
-                    Text(shortName, style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-                    Text(fmtDuration(m.totalSec), style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
-                    Text("net worked \u00b7 ${m.present} day${if (m.present == 1) "" else "s"} present \u00b7 ${per.dayCount} days selected",
-                        style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                }
+                PageHero("${shortName.uppercase()} \u00b7 TAKE-HOME (ESTIMATE)", "\u20B9 %,.0f".format(slip.net),
+                    "Salary \u20B9 %,.0f \u2212 deductions \u20B9 %,.0f \u00b7 tap for details".format(slip.gross, slip.totalDeductions),
+                    listOf("Present" to "${m.present}", "Average" to (m.avgSec?.let { fmtDuration(it) } ?: "\u2014"), "Overtime" to fmtDuration(m.overtimeSec)),
+                    from = Color(0xFF34D3A0), to = Color(0xFF12A97A), onClick = { onOpenSetup("salary") })
+            } else {
+                PageHero(shortName.uppercase(), fmtDuration(m.totalSec),
+                    "net worked \u00b7 ${m.present} day${if (m.present == 1) "" else "s"} present" + (if (!per.monthWise) " \u00b7 ${per.dayCount} days selected" else ""),
+                    listOf("Present" to "${m.present}", "Average" to (m.avgSec?.let { fmtDuration(it) } ?: "\u2014"), "Overtime" to fmtDuration(m.overtimeSec)))
             }
             val tiles = buildList {
                 add(Triple("\uD83D\uDD25 Streak", "${d.streak} day${if (d.streak == 1) "" else "s"}", "full hours in a row \u00b7 best ${d.bestStreak}"))

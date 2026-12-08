@@ -219,7 +219,9 @@ fun SalaryScreen() {
             }
 
             // Got paid? Compare with what reached the bank
-            if (showCredited) CreditedCard(month, slip.net)
+            if (showCredited) CreditedCard(month, slip.net, slip,
+                com.attendance.tracker.core.PayCalculator.lopBase(rules) /
+                    com.attendance.tracker.core.PayCalculator.dayDivisor(rules, report.workingDays, month.lengthOfMonth()).coerceAtLeast(1))
             else SoftCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val got = AttendanceController.settings.creditedPay[month.toString()]
@@ -312,20 +314,12 @@ private fun SalaryEditorPage(
 
 @Composable
 private fun TakeHomeHero(p: Payslip, month: YearMonth, report: MonthReport) {
-    val shape = Soft.cardShape
-    val a = Color(0xFF34D3A0); val b = Color(0xFF12A97A)
-    Column(
-        Modifier.fillMaxWidth().shadow(24.dp, shape, ambientColor = b.copy(alpha = 0.4f), spotColor = b.copy(alpha = 0.4f))
-            .clip(shape).background(Brush.linearGradient(listOf(a, b))).padding(22.dp),
-    ) {
-        Text("TAKE-HOME THIS MONTH", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
-        Text(rs(p.net), color = Color.White, style = MaterialTheme.typography.displaySmall)
-        Spacer(Modifier.height(6.dp))
-        Text("Paid in ${month.plusMonths(1).month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())} \u00b7 estimate",
-            color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium)
-        Text("${report.presentDays} present \u00b7 ${report.absentDays} absent \u00b7 ${report.leaveDays} leave",
-            color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodySmall)
-    }
+    PageHero(
+        "TAKE-HOME THIS MONTH", rs(p.net),
+        "Paid in ${month.plusMonths(1).month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())} \u00b7 estimate",
+        listOf("Present" to "${report.presentDays}", "Absent" to "${report.absentDays}", "Leave" to "${report.leaveDays}"),
+        from = Color(0xFF34D3A0), to = Color(0xFF12A97A),
+    )
 }
 
 @Composable
@@ -633,7 +627,7 @@ private fun YearSummaryCard(year: Int, rules: SalaryRules) {
 
 /** What actually reached your bank this month, and how far it is from the estimate. */
 @Composable
-private fun CreditedCard(month: YearMonth, estimate: Double) {
+private fun CreditedCard(month: YearMonth, estimate: Double, slip: com.attendance.tracker.core.Payslip, perDay: Double) {
     val c = Soft.colors
     val key = month.toString()
     var text by remember(key) { mutableStateOf(AttendanceController.settings.creditedPay[key]?.let { "%.0f".format(it) } ?: "") }
@@ -657,6 +651,10 @@ private fun CreditedCard(month: YearMonth, estimate: Double) {
                 },
                 style = MaterialTheme.typography.bodyMedium, color = if (kotlin.math.abs(diff) < 1) c.success else c.warning,
             )
+            com.attendance.tracker.core.PayReconcile.hints(diff, slip, perDay).forEach { hint ->
+                Spacer(Modifier.height(4.dp))
+                Text("\u2022 $hint", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
         }
     }
 }

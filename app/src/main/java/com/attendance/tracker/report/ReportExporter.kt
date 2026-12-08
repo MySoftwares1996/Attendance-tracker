@@ -203,6 +203,59 @@ object ReportExporter {
         share(ctx, f, "application/pdf", "Claims ${month.format(monthFmt)}")
     }
 
+    /** A clean picture of the month (no pay figures, safe to send to a manager): day grid, counts, averages. */
+    fun shareMonthCard(ctx: Context, r: MonthReport) {
+        val w = 1080; val pad = 64f
+        val cell = (w - 2 * pad - 6 * 10f) / 7f
+        val weeks = (r.month.atDay(1).dayOfWeek.value - 1 + r.days.size + 6) / 7
+        val h = (330 + weeks * (cell + 10f) + 330).toInt()
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        c.drawColor(Color.rgb(244, 245, 251))
+        val ink = Color.rgb(22, 26, 43); val muted = Color.rgb(107, 113, 133)
+        fun paint(size: Float, bold: Boolean = false, col: Int = ink) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = size; color = col; typeface = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        }
+        c.drawText("ATTENDANCE", pad, 110f, paint(30f, col = muted))
+        c.drawText(r.month.format(monthFmt), pad, 190f, paint(70f, true))
+        c.drawText("${r.presentDays} days present" + (r.avgSec?.let { " \u00b7 avg ${hm(it)} / day" } ?: ""), pad, 250f, paint(34f, col = muted))
+        fun fill(state: DayState, d: DayReport) = when {
+            state == DayState.OK || state == DayState.TODAY -> Color.rgb(205, 241, 226)
+            state == DayState.SHORT -> Color.rgb(255, 233, 184)
+            state == DayState.ABSENT -> Color.rgb(255, 208, 216)
+            state == DayState.LEAVE -> Color.rgb(229, 220, 250)
+            else -> Color.rgb(233, 235, 244)
+        }
+        val box = Paint(Paint.ANTI_ALIAS_FLAG); val num = paint(30f, col = ink).apply { textAlign = Paint.Align.CENTER }
+        val lead = r.month.atDay(1).dayOfWeek.value - 1
+        r.days.forEachIndexed { i, d ->
+            val idx = lead + i
+            val x = pad + (idx % 7) * (cell + 10f); val y = 300f + (idx / 7) * (cell + 10f)
+            box.color = fill(d.state, d)
+            c.drawRoundRect(x, y, x + cell, y + cell, 22f, 22f, box)
+            c.drawText("${d.date.dayOfMonth}", x + cell / 2, y + cell / 2 + 11f, num)
+        }
+        var y = 300f + weeks * (cell + 10f) + 50f
+        val colW = (w - 2 * pad) / 3f
+        fun stat(i: Int, value: String, label: String) {
+            val x = pad + i * colW
+            c.drawText(value, x, y + 56f, paint(60f, true)); c.drawText(label, x, y + 104f, paint(30f, col = muted))
+        }
+        stat(0, "${r.presentDays}", "present"); stat(1, "${r.absentDays}", "absent")
+        stat(2, if (r.overtimeSec > 0) hm(r.overtimeSec) else "0:00", "overtime (h:mm)")
+        y += 160f
+        val extra = listOfNotNull(
+            "${r.leaveDays} leave".takeIf { r.leaveDays > 0 }, "${r.holidayDays} holidays".takeIf { r.holidayDays > 0 },
+            "${r.halfDays} half days".takeIf { r.halfDays > 0 }, "total ${hm(r.totalSec)} h".takeIf { r.totalSec > 0 },
+        ).joinToString(" \u00b7 ")
+        if (extra.isNotEmpty()) c.drawText(extra, pad, y, paint(32f, col = muted))
+        c.drawText("Made with Attendance Tracker", pad, h - 56f, paint(26f, col = muted))
+        val f = File(dir(ctx), "attendance-${r.month}.png")
+        f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        bmp.recycle()
+        share(ctx, f, "image/png", "Attendance ${r.month.format(monthFmt)}")
+    }
+
     private fun share(ctx: Context, f: File, mime: String, subject: String) {
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
         val send = Intent(Intent.ACTION_SEND).setType(mime)
