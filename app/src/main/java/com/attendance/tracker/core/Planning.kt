@@ -28,17 +28,24 @@ object LongWeekends {
     }
 }
 
-/** The note stored with a leave day: "LEAVE:CL", "LEAVE:SL:H" (half) followed by " · reason". */
+/**
+ * The note stored with a leave day: "LEAVE:CL", "LEAVE:SL:H" (half), ":P" (waiting for approval), followed by " · reason".
+ * Leave saved before approval status existed has no ":P" and counts as approved.
+ */
 object LeaveNote {
-    data class Parsed(val code: String, val half: Boolean, val reason: String)
+    data class Parsed(val code: String, val half: Boolean, val reason: String, val pending: Boolean = false)
 
-    fun format(code: String, half: Boolean, reason: String): String = "LEAVE:$code${if (half) ":H" else ""} · ${reason.trim()}"
+    fun format(code: String, half: Boolean, reason: String, pending: Boolean = false): String =
+        "LEAVE:$code${if (half) ":H" else ""}${if (pending) ":P" else ""} \u00b7 ${reason.trim()}"
 
     fun parse(note: String?): Parsed? {
         if (note == null || !note.startsWith("LEAVE:")) return null
-        val head = note.substringBefore(" · ").removePrefix("LEAVE:")
-        return Parsed(head.substringBefore(":"), head.endsWith(":H"), note.substringAfter(" · ", "").trim())
+        val tokens = note.substringBefore(" \u00b7 ").removePrefix("LEAVE:").split(":")
+        return Parsed(tokens.first(), "H" in tokens.drop(1), note.substringAfter(" \u00b7 ", "").trim(), "P" in tokens.drop(1))
     }
+
+    /** The same note, marked approved. */
+    fun approved(note: String?): String? = parse(note)?.let { format(it.code, it.half, it.reason, pending = false) }
 
     /** A half-day mark that is paid leave (CL / SL / EL / comp-off): no loss of pay. Unpaid (LOP) or unlabelled half days do lose pay. */
     fun isPaidHalfDay(mark: String, note: String?): Boolean =

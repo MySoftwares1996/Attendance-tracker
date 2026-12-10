@@ -138,6 +138,25 @@ fun LeavesCard() {
     var tick by remember { mutableIntStateOf(0) }
     var applyOpen by remember { mutableStateOf(false) }
     var editOpen by remember { mutableStateOf(false) }
+    var statusFor by remember { mutableStateOf<AttendanceController.LeaveDay?>(null) }
+    statusFor?.let { l ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { statusFor = null },
+            title = { Text("${l.type.label} \u00b7 ${l.date.format(lFmt)}") },
+            text = { Text(if (l.pending) "Waiting for your manager. Mark it approved when you hear back, or cancel it if it is not going ahead." else "Approved. Cancel it if the plan changed.") },
+            confirmButton = {
+                if (l.pending) TextButton(onClick = { AttendanceController.approveLeave(l.date); tick++; statusFor = null }) { Text("Mark approved") }
+                else TextButton(onClick = { statusFor = null }) { Text("Close") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    AttendanceController.cancelLeave(l.date); tick++; statusFor = null
+                    Toast.makeText(ctx, "Leave on ${l.date.format(lFmt)} cancelled", Toast.LENGTH_SHORT).show()
+                }) { Text("Cancel leave", color = c.danger) }
+            },
+            shape = RoundedCornerShape(28.dp), containerColor = c.card,
+        )
+    }
     if (applyOpen) ApplyLeaveDialog { applyOpen = false; tick++ }
     val balance = rememberInBackground(tick) { AttendanceController.leaveBalance() } ?: emptyMap()
     val upcoming = rememberInBackground(tick) {
@@ -161,16 +180,14 @@ fun LeavesCard() {
         }
         if (upcoming.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            Text("Upcoming · tap to cancel", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+            Text("Upcoming \u00b7 tap to approve or cancel", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             upcoming.take(10).forEach { l ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressScale {
-                    AttendanceController.cancelLeave(l.date); tick++
-                    Toast.makeText(ctx, "Leave on ${l.date.format(lFmt)} cancelled", Toast.LENGTH_SHORT).show()
-                }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressScale { statusFor = l }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(l.date.format(lFmt), Modifier.width(110.dp), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-                    Text(l.type.label + (if (l.half) " (half)" else "") + (if (l.reason.isNotBlank()) " · ${l.reason}" else ""),
+                    Text(l.type.label + (if (l.half) " (half)" else "") + (if (l.reason.isNotBlank()) " \u00b7 ${l.reason}" else ""),
                         Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Text("✕", style = MaterialTheme.typography.labelLarge, color = c.danger)
+                    Text(if (l.pending) "Waiting" else "Approved", Modifier.clip(Soft.pillShape).background(if (l.pending) c.warningSoft else c.successSoft).padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall, color = if (l.pending) c.warning else c.success)
                 }
             }
         }

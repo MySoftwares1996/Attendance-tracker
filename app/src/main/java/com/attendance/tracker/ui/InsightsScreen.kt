@@ -261,7 +261,7 @@ fun InsightsScreen(onOpenSetup: (String) -> Unit) {
         PeriodPicker(period) { period = it }
         val d = data
         if (d == null) {
-            Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = c.accent) }
+            SkeletonCards(listOf(120, 180, 150, 100))
         } else {
             if (loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.accent, trackColor = c.accentSoft)
             val per = d.period

@@ -160,9 +160,7 @@ fun SalaryScreen() {
         }
 
         if (rules.monthlyGross > 0 && report == null) {
-            Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.CircularProgressIndicator(color = c.accent)
-            }
+            SkeletonCards(listOf(150, 110, 200))
         } else if (slip != null && report != null) {
             TakeHomeHero(slip, month, report)
 

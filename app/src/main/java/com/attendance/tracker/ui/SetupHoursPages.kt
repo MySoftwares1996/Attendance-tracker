@@ -185,6 +185,7 @@ internal fun HolidaysStep() {
     var newYear by remember { mutableStateOf(st.holNewYear) }
     var mayDay by remember { mutableStateOf(st.holMayDay) }
     var xmas by remember { mutableStateOf(st.holChristmas) }
+    var regional by remember { mutableStateOf(st.holRegional) }
     var paste by remember { mutableStateOf("") }
     var addName by remember { mutableStateOf("") }
     val custom = remember(tick) { st.customHolidays.toSortedMap() }
@@ -198,6 +199,7 @@ internal fun HolidaysStep() {
         SoftSwitchRow("New Year (1 Jan)", null, newYear) { newYear = it; st.holNewYear = it; changed() }
         SoftSwitchRow("May Day (1 May)", null, mayDay) { mayDay = it; st.holMayDay = it; changed() }
         SoftSwitchRow("Christmas (25 Dec)", null, xmas) { xmas = it; st.holChristmas = it; changed() }
+        SoftSwitchRow("Telangana / AP fixed dates", "14 Apr Ambedkar Jayanti \u00b7 2 Jun Telangana Formation Day \u00b7 26 Dec Boxing Day. Festivals that move each year (Ugadi, Sankranti, Eid, Dasara, Diwali) are not guessed: paste your company list below.", regional) { regional = it; st.holRegional = it; changed() }
         Text("Festivals like Pongal, Diwali, Holi or Eid fall on different dates each year \u2014 add them below from your company's list.",
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
     }

@@ -296,6 +296,7 @@ class SettingsRepository(context: Context) {
     /** Fixed national holidays (26 Jan, 15 Aug, 2 Oct). */
     var holNational: Boolean get() = flag("holNational"); set(v) = setFlag("holNational", v)
     var holNewYear: Boolean get() = flag("holNewYear", false); set(v) = setFlag("holNewYear", v)
+    var holRegional: Boolean get() = flag("holRegional", false); set(v) = setFlag("holRegional", v)
     var holMayDay: Boolean get() = flag("holMayDay", false); set(v) = setFlag("holMayDay", v)
     var holChristmas: Boolean get() = flag("holChristmas", false); set(v) = setFlag("holChristmas", v)
     /** Company / festival holidays added by the user: yyyy-MM-dd → name. */

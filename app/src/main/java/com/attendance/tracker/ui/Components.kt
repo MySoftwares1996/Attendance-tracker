@@ -358,3 +358,28 @@ fun runOffMain(work: () -> String?, done: (String?) -> Unit) {
         main.post { done(msg) }
     }.start()
 }
+
+/** A soft grey block with a light sweep across it, shown in place of content that is still loading. */
+@Composable
+fun Skeleton(height: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, width: androidx.compose.ui.unit.Dp? = null) {
+    val c = Soft.colors
+    val x by rememberInfiniteTransition(label = "skel").animateFloat(
+        initialValue = -1f, targetValue = 2f,
+        animationSpec = infiniteRepeatable(tween(1300, easing = androidx.compose.animation.core.LinearEasing), RepeatMode.Restart), label = "skelX",
+    )
+    Box(
+        modifier.then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()).height(height)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .background(Brush.horizontalGradient(
+                listOf(c.cardMuted, androidx.compose.ui.graphics.lerp(c.cardMuted, c.card, 0.6f), c.cardMuted),
+                startX = x * 600f, endX = x * 600f + 600f)),
+    )
+}
+
+/** Placeholder for a screen that is loading: a few cards of different heights. */
+@Composable
+fun SkeletonCards(heights: List<Int> = listOf(110, 170, 90)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        heights.forEach { h -> Skeleton(h.dp) }
+    }
+}

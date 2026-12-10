@@ -126,8 +126,14 @@ internal fun AttendanceController.weeklyReport(today: LocalDate) {
     val perm = settings.permissionUsedInMonth(today.toString())
     val reg = regularisationList(java.time.YearMonth.from(today)).count { !it.date.isBefore(monday) }
     val leave = leavesIn(today.year).count { !it.date.isBefore(monday) && !it.date.isAfter(today) }
+    val punchInfos = days.flatMap { d ->
+        db.events(d.atStartOfDay(zone()).toInstant().toEpochMilli(), d.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli())
+            .filter { it.type == EventType.CHECK_IN || it.type == EventType.CHECK_OUT }
+            .map { com.attendance.tracker.core.PunchMethod.of(it.detail, it.accuracyM) }
+    }
+    val accuracy = com.attendance.tracker.core.PunchChecks.accuracyLine(punchInfos)
     notify(4205, "Your week: $present day${if (present == 1) "" else "s"} present \u00b7 avg ${avg / 3600}h ${"%02d".format((avg % 3600) / 60)}m",
-        "Permission this month ${perm / 60}h ${perm % 60}m \u00b7 leave this week $leave" + if (reg > 0) " \u00b7 $reg day${if (reg == 1) "" else "s"} to regularise" else " \u00b7 nothing to regularise", private = true)
+        "Permission this month ${perm / 60}h ${perm % 60}m \u00b7 leave this week $leave" + if (reg > 0) " \u00b7 $reg day${if (reg == 1) "" else "s"} to regularise" else " \u00b7 nothing to regularise" + "\nDetection: $accuracy", private = true)
 }
 
 /** Working days from [from] to [to] (weekends and holidays skipped). */
@@ -138,16 +144,25 @@ fun AttendanceController.leaveWorkingDays(from: LocalDate, to: LocalDate): List<
 }
 
 /** Applies leave: marks each working day (half day = Half day mark). Note = "CL · reason". */
-fun AttendanceController.applyLeave(from: LocalDate, to: LocalDate, type: LeaveType, half: Boolean, reason: String): Int {
+fun AttendanceController.applyLeave(from: LocalDate, to: LocalDate, type: LeaveType, half: Boolean, reason: String, pending: Boolean = true): Int {
     val days = leaveWorkingDays(from, to)
     days.forEach { d ->
         // A half day (paid or unpaid) is a Half day mark; the note tells the payslip whether it is paid leave.
         val mark = if (half) DayMark.HALF_DAY else type.mark
-        db.setDayMarkWithNote(d.toString(), mark, com.attendance.tracker.core.LeaveNote.format(type.code, half, reason))
+        db.setDayMarkWithNote(d.toString(), mark, com.attendance.tracker.core.LeaveNote.format(type.code, half, reason, pending))
     }
     com.attendance.tracker.service.CalendarSync.syncSoon(app)
     refresh()
     return days.size
+}
+
+/** Your manager approved this leave: it stops showing as waiting. */
+fun AttendanceController.approveLeave(day: LocalDate) {
+    val (_, markName, note) = db.marksWithNotes(day.toString(), day.toString()).firstOrNull() ?: return
+    val newNote = com.attendance.tracker.core.LeaveNote.approved(note) ?: return
+    val mark = runCatching { DayMark.valueOf(markName) }.getOrNull() ?: return
+    db.setDayMarkWithNote(day.toString(), mark, newNote)
+    refresh()
 }
 
 fun AttendanceController.cancelLeave(day: LocalDate) { db.setDayMark(day.toString(), null); refresh(); com.attendance.tracker.service.CalendarSync.syncSoon(app) }
@@ -156,7 +171,7 @@ fun AttendanceController.cancelLeave(day: LocalDate) { db.setDayMark(day.toStrin
 fun AttendanceController.leavesIn(year: Int): List<LeaveDay> = db.marksWithNotes("$year-01-01", "$year-12-31").mapNotNull { (day, _, note) ->
     val p = com.attendance.tracker.core.LeaveNote.parse(note) ?: return@mapNotNull null
     val type = LeaveType.entries.firstOrNull { it.code == p.code } ?: return@mapNotNull null
-    LeaveDay(LocalDate.parse(day), type, p.half, p.reason)
+    LeaveDay(LocalDate.parse(day), type, p.half, p.reason, p.pending)
 }
 
 /** Used and left per type this year (half days count 0.5). */
@@ -265,7 +280,7 @@ fun AttendanceController.importReportDays(rows: List<com.attendance.tracker.core
 
 // ───────────── Review inbox ─────────────
 
-enum class ReviewKind { MISSED_OUT, SHORT, ABSENT, GLITCH }
+enum class ReviewKind { MISSED_OUT, SHORT, ABSENT, GLITCH, GAP }
 
 data class ReviewItem(val key: String, val kind: ReviewKind, val date: LocalDate, val title: String, val detail: String, val atMs: Long = 0L)
 
@@ -298,7 +313,22 @@ fun AttendanceController.reviewItems(): List<ReviewItem> {
             ReviewItem("g${e.id}", ReviewKind.GLITCH, java.time.Instant.ofEpochMilli(e.timeMs).atZone(zone()).toLocalDate(),
                 "False OUT removed", e.detail.removePrefix("Removed a false OUT at ").substringBefore(" \u2014") + " \u00b7 GPS drift", e.timeMs)
         }
-    return (glitches + items.sortedByDescending { it.date }).filter { it.key !in dismissed }.take(6)
+    // Times the phone wasn't tracking during a working day you were at the office: were you in or out?
+    val wd = settings.settings.value.schedule.workDays
+    val gaps = db.events(now - 2 * 86_400_000L, now + 1)
+        .filter { it.type == EventType.TRACKING && it.detail.startsWith("No tracking from ") }
+        .mapNotNull { e ->
+            val m = Regex("from (\\d{2}):(\\d{2}) to (\\d{2}):(\\d{2})").find(e.detail) ?: return@mapNotNull null
+            val (h1, m1, h2, m2) = m.destructured
+            val gapMin = ((h2.toInt() * 60 + m2.toInt()) - (h1.toInt() * 60 + m1.toInt())).toLong().let { if (it < 0) it + 24 * 60 else it }
+            val day = java.time.Instant.ofEpochMilli(e.timeMs).atZone(zone()).toLocalDate()
+            val working = day.dayOfWeek in wd && com.attendance.tracker.data.Holidays.name(day) == null && dayMark(day)?.fullDayOff != true
+            val atOffice = db.events(day.atStartOfDay(zone()).toInstant().toEpochMilli(), e.timeMs).any { it.type == EventType.CHECK_IN }
+            if (!atOffice || !com.attendance.tracker.core.PunchChecks.gapNeedsAsking(gapMin, working, "location was turned off" in e.detail)) return@mapNotNull null
+            ReviewItem("gap${e.id}", ReviewKind.GAP, day, "Phone wasn't tracking ${h1}:${m1}\u2013${h2}:${m2}",
+                "Were you in the office? Add an IN or OUT if a punch was missed.", e.timeMs)
+        }
+    return (glitches + gaps + items.sortedByDescending { it.date }).filter { it.key !in dismissed }.take(6)
 }
 
 // ───────────── Smart "leave by" ─────────────

@@ -232,6 +232,7 @@ object AttendanceController {
                                 db.insertEvent(t.atMs, EventType.CHECK_IN, "Entered ${s.office?.name}$gateTxt$first$gapTxt${trustStamp()}",
                                     sample.lat, sample.lng, sample.accuracyM)
                                 punchAlert(true, t.atMs, t.gate?.name, t.gapBeforeSec >= GAP_NOTE_SEC)
+                                askArrivalIfOdd(t.atMs, "Entered ${s.office?.name}$gateTxt$first$gapTxt", sample.accuracyM)
                                 cancelEarlyLeave() // came back in: no need to warn any more
                                 if (t.from == Presence.OUTSIDE) onReturnInside(t.atMs)
                             }
@@ -420,6 +421,12 @@ object AttendanceController {
                     resumed -> " — phone stopped the app; restarted automatically"
                     else -> " — phone was asleep"
                 })
+            // Were you in the office during the gap? Ask, so a missed IN/OUT is fixed the same day.
+            val today = Instant.ofEpochMilli(nowMs).atZone(zone()).toLocalDate()
+            val atOffice = db.events(today.atStartOfDay(zone()).toInstant().toEpochMilli(), nowMs).any { it.type == EventType.CHECK_IN }
+            if (atOffice && com.attendance.tracker.core.PunchChecks.gapNeedsAsking((nowMs - prev) / 60_000, true, locationOff))
+                notify(GAP_ASK_ID, "Phone wasn't tracking ${f(prev)}\u2013${f(nowMs)}",
+                    "Were you in the office? If a punch was missed, add it from Today \u2192 Review.", private = true)
         }
         settings.lastHeartbeatMs = nowMs
     }
@@ -520,7 +527,7 @@ object AttendanceController {
         COMP_OFF("CO", "Comp-off", DayMark.LEAVE),
     }
 
-    data class LeaveDay(val date: LocalDate, val type: LeaveType, val half: Boolean, val reason: String)
+    data class LeaveDay(val date: LocalDate, val type: LeaveType, val half: Boolean, val reason: String, val pending: Boolean = false)
 
     // ───────────── permission ─────────────
 
@@ -1340,6 +1347,20 @@ object AttendanceController {
     }
 
     /** Average first-IN time (minutes after midnight) over the last 30 days, or null. */
+    /** First IN of the day far from your usual arrival, with a time that wasn't precisely measured: ask if it is right. */
+    private fun askArrivalIfOdd(atMs: Long, note: String, accuracyM: Float) = runCatching {
+        val day = Instant.ofEpochMilli(atMs).atZone(zone()).toLocalDate()
+        val earlier = db.events(day.atStartOfDay(zone()).toInstant().toEpochMilli(), atMs)
+            .any { it.type == EventType.CHECK_IN }
+        if (earlier) return@runCatching
+        val t = LocalDateTime.ofInstant(Instant.ofEpochMilli(atMs), zone())
+        val usual = usualArrivalMin() ?: return@runCatching
+        val q = com.attendance.tracker.core.PunchMethod.of(note, accuracyM).quality
+        if (com.attendance.tracker.core.PunchChecks.shouldAskArrival(t.hour * 60 + t.minute, usual, q))
+            notify(ARRIVAL_ASK_ID, "IN recorded ${clock(atMs)}",
+                "You usually arrive about ${clock(day.atStartOfDay().plusMinutes(usual.toLong()))}. If this time is wrong, open the app and tap the day bar \u2192 the punch to change it.", private = true)
+    }
+
     fun usualArrivalMin(): Int? {
         val today = LocalDate.now()
         val from = today.minusDays(30).atStartOfDay(zone()).toInstant().toEpochMilli()
@@ -1354,6 +1375,8 @@ object AttendanceController {
     private const val EARLY_LEAVE_ID = 4120
     private const val MORNING_ID = 4130
     private const val FROZEN_ID = 4140
+    private const val GAP_ASK_ID = 4141
+    private const val ARRIVAL_ASK_ID = 4142
     private val TIMELINE_TYPES = setOf(EventType.CHECK_IN, EventType.CHECK_OUT, EventType.LUNCH_START,
         EventType.LUNCH_END, EventType.DUTY_START, EventType.DUTY_END)
 
@@ -1491,8 +1514,14 @@ object AttendanceController {
         val r = com.attendance.tracker.report.MonthReports.build(month)
         val pay = r.payslip()?.let { " \u00b7 take-home \u20B9 %,.0f".format(it.net) } ?: ""
         val perm = r.permissionMin
+        val from = month.atDay(1).atStartOfDay(zone()).toInstant().toEpochMilli()
+        val to = month.plusMonths(1).atDay(1).atStartOfDay(zone()).toInstant().toEpochMilli()
+        val acc = com.attendance.tracker.core.PunchChecks.accuracyLine(db.events(from, to)
+            .filter { it.type == EventType.CHECK_IN || it.type == EventType.CHECK_OUT }
+            .map { com.attendance.tracker.core.PunchMethod.of(it.detail, it.accuracyM) })
         notify(4206, "${month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM"))}: ${r.presentDays} days present",
-            "Absent ${r.absentDays} \u00b7 half days ${r.halfDays} \u00b7 permission ${perm / 60}h ${perm % 60}m$pay", private = true)
+            "Absent ${r.absentDays} \u00b7 half days ${r.halfDays} \u00b7 permission ${perm / 60}h ${perm % 60}m$pay\nDetection: $acc \u00b7 backup saved", private = true)
+        runCatching { com.attendance.tracker.backup.BackupManager.backupSoon(app) }
     }
 
     /** Morning after: a day that ended with an IN but no OUT (phone off / battery dead). */

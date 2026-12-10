@@ -238,6 +238,8 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
     }
     if (permOpen) PermissionDialog(LocalDate.now()) { permOpen = false }
     if (planOpen) LeaveByDialog { planOpen = false }
+    var whyOpen by remember { mutableStateOf(false) }
+    if (whyOpen) WhyNoPunchDialog { whyOpen = false }
     if (markOpen) DayMarkDialog(LocalDate.now()) { markOpen = false }
     if (punchOpen) ManualPunchDialog(LocalDate.now()) { punchOpen = false }
     if (dutyOpen) DutyReasonDialog(onPick = { AttendanceController.confirmPendingDuty(it); dutyOpen = false }, onDismiss = { dutyOpen = false })
@@ -339,6 +341,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
                 com.attendance.tracker.ReviewKind.MISSED_OUT -> ManualPunchDialog(item.date, initialIn = false) { done() }
                 com.attendance.tracker.ReviewKind.SHORT -> PermissionDialog(item.date) { done() }
                 com.attendance.tracker.ReviewKind.ABSENT -> DayMarkDialog(item.date) { done() }
+                com.attendance.tracker.ReviewKind.GAP -> ManualPunchDialog(item.date, initialIn = true) { done() }
                 else -> {}
             }
         }
@@ -416,6 +419,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 MiniAction(if (moreActions) "Less \u25B4" else "More \u25BE  Permission \u00b7 Leave \u00b7 Leave by \u00b7 Mark day") { moreActions = !moreActions }
             }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { MiniAction("\uD83D\uDD0D No punch recorded? Find out why") { whyOpen = true } }
         }
 
         // ── active lunch / duty ──
@@ -438,7 +442,10 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
         if (leaveBy != null && !leaveByHidden) LeaveByCard(leaveBy, onHide = { leaveByHidden = true })
         LeaveNowCard(st, plan, live, now)
 
+        if (st.status == WorkStatus.DAY_COMPLETE && live.netSec >= live.netTargetSec)
+            DayCompleteCard(live.netSec, live.netTargetSec, (live.netSec - live.netTargetSec).coerceAtLeast(0))
         if (stats != null) LiveAnalysis(live, plan, st, stats, usualArrival, commute, monthReport, settings.schedule.maxLunchMinutes, settings.schedule.workDays)
+        else SkeletonCards(listOf(150, 120))
 
         // ── punches ──
         PunchesCard(st.today.punches, st.today.timeline, now) { punchOpen = true }
@@ -1019,6 +1026,7 @@ private fun LeaveByDialog(onDismiss: () -> Unit) {
                     Text("I want to leave at", style = MaterialTheme.typography.labelMedium, color = c.accent)
                     Text(clk(minutes), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
                 }
+                MiniAction("If I leave right now") { minutes = nowT.hour * 60 + nowT.minute }
                 Text("Net by then: ${fmtDuration(net)} of ${fmtDuration(target)}", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
                 Text(
                     when {
@@ -1118,6 +1126,7 @@ private fun ReviewCard(items: List<com.attendance.tracker.ReviewItem>, onAct: (c
                 com.attendance.tracker.ReviewKind.SHORT -> Triple("\u25BC", c.warning, "Use permission")
                 com.attendance.tracker.ReviewKind.ABSENT -> Triple("\u2715", c.danger, "Mark")
                 com.attendance.tracker.ReviewKind.GLITCH -> Triple("\u2713", Color(0xFF6A4FE8), "Got it")
+                com.attendance.tracker.ReviewKind.GAP -> Triple("\uD83D\uDCF4", c.warning, "Add punch")
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(tint), contentAlignment = Alignment.Center) {
