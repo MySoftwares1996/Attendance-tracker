@@ -1274,7 +1274,6 @@ object AttendanceController {
     }
 
     @Synchronized
-    @Synchronized
     fun dismissPendingDuty() { dismissPendingDutySilently(); refresh() }
 
     private fun dismissPendingDutySilently() {
