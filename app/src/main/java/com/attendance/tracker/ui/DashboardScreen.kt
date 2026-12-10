@@ -421,8 +421,6 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
                 MiniAction(if (moreActions) "Less \u25B4" else "More \u25BE") { moreActions = !moreActions }
                 MiniAction("\uD83D\uDD0D No punch?") { whyOpen = true }
             }
-            if (!moreActions) Text("More: Permission \u00b7 Leave \u00b7 Leave by \u00b7 Mark day", Modifier.fillMaxWidth().padding(top = 6.dp),
-                style = MaterialTheme.typography.labelSmall, color = c.textSecondary, textAlign = TextAlign.Center)
         }
 
         // ── active lunch / duty ──
@@ -520,13 +518,15 @@ private fun LiveHero(status: WorkStatus, tracking: Boolean, officeName: String?,
                     "LOGOUT",
                     clock12(plan?.expectedEnd),
                     white, soft,
-                    sub = when {
-                        live.overtimeSec > 0 -> "+${fmtDuration(live.overtimeSec)} overtime"
-                        live.toGoSec != null -> "in ${fmtDuration(live.toGoSec)}"
-                        else -> null
-                    },
+                    sub = listOfNotNull(
+                        when {
+                            live.overtimeSec > 0 -> "+${fmtDuration(live.overtimeSec)} overtime"
+                            live.toGoSec != null -> "in ${fmtDuration(live.toGoSec)}"
+                            else -> null
+                        },
+                        (plan?.extraLunchSec ?: 0L).takeIf { it > 0 }?.let { "+${fmtDuration(it)} lunch" },
+                    ).joinToString(" \u00b7 ").ifEmpty { null },
                 )
-                if ((plan?.extraLunchSec ?: 0L) > 0) HeroStat("EXTRA LUNCH", "+${fmtDuration(plan!!.extraLunchSec)}", white, soft)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -1165,24 +1165,25 @@ private fun LeaveByCard(sug: com.attendance.tracker.LeaveBySuggestion, onHide: (
                 .build())
         Toast.makeText(ctx, "Reminder at ${clock12(atMs - 5 * 60_000L)}", Toast.LENGTH_SHORT).show()
     }
-    SoftCard(color = c.successSoft) {
-        Text("You can leave at", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-        Text(clock12(sug.earliestMs), style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
-        Text("Net hours reached with your +${fmtDuration(sug.balanceSec)} banked this week", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Remind me", Modifier.clip(Soft.pillShape).background(c.accent).pressScale { remind(sug.earliestMs) }.padding(horizontal = 14.dp, vertical = 9.dp),
+    var others by remember { mutableStateOf(false) }
+    SoftCard(color = c.successSoft, padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("You can leave at ${clock12(sug.earliestMs)}", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                Text("Covered by +${fmtDuration(sug.balanceSec)} banked this week", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
+            Text("Remind", Modifier.clip(Soft.pillShape).background(c.accent).pressScale { remind(sug.earliestMs) }.padding(horizontal = 14.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.labelLarge, color = Color.White)
-            Text("Not today", Modifier.clip(Soft.pillShape).background(c.card).pressScale(onHide).padding(horizontal = 14.dp, vertical = 9.dp),
-                style = MaterialTheme.typography.labelLarge, color = c.textPrimary)
+            Text("\u2715", Modifier.padding(start = 4.dp).clip(CircleShape).pressScale(onHide).padding(8.dp),
+                style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
         }
         if (sug.options.size > 1) {
-            Spacer(Modifier.height(10.dp))
-            Text("If you stay until\u2026", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-            sug.options.forEach { o ->
+            Text(if (others) "Hide other times \u25B4" else "Other times \u25BE", Modifier.padding(top = 6.dp).clip(Soft.pillShape).pressScale { others = !others }.padding(vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium, color = c.accent)
+            if (others) sug.options.forEach { o ->
                 Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale { remind(o.atMs) }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(clock12(o.atMs), Modifier.width(86.dp), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                    Text(if (o.balanceAfterSec >= 0) "+${fmtDuration(o.balanceAfterSec)} left in your week balance" else "uses ${fmtDuration(-o.balanceAfterSec)} of it",
+                    Text(clock12(o.atMs), Modifier.width(88.dp), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                    Text(if (o.balanceAfterSec >= 0) "keeps +${fmtDuration(o.balanceAfterSec)} banked" else "uses ${fmtDuration(-o.balanceAfterSec)} more",
                         Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                     Text("Remind", style = MaterialTheme.typography.labelMedium, color = c.accent)
                 }
