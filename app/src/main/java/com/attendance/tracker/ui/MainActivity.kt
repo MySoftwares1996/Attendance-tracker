@@ -158,8 +158,10 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         if (stream != null) {
-            val msg = com.attendance.tracker.backup.BackupManager.importRecords(this, stream)
-            android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+            val app = applicationContext
+            runOffMain({ com.attendance.tracker.backup.BackupManager.importRecords(app, stream) }) { msg ->
+                android.widget.Toast.makeText(app, msg ?: "", android.widget.Toast.LENGTH_LONG).show()
+            }
             UiChrome.requestTab = 1
             return
         }

@@ -118,13 +118,14 @@ fun WelcomeScreen(onDone: () -> Unit) {
                 if (needsPw) TextButton(enabled = pwTyped.isNotEmpty(), onClick = { pwApplied = pwTyped }) { Text("Unlock") }
                 else if (info.isSuccess) TextButton(onClick = {
                     busy = true
-                    val err = BackupManager.restore(ctx, u, pwApplied)
-                    busy = false; pending = null
-                    if (err == null) {
-                        Welcome.done(ctx)
-                        Toast.makeText(ctx, "Restored ✓ everything verified", Toast.LENGTH_LONG).show()
-                        onDone()
-                    } else Toast.makeText(ctx, err, Toast.LENGTH_LONG).show()
+                    runOffMain({ BackupManager.restore(ctx, u, pwApplied) }) { err ->
+                        busy = false; pending = null
+                        if (err == null) {
+                            Welcome.done(ctx)
+                            Toast.makeText(ctx, "Restored ✓ everything verified", Toast.LENGTH_LONG).show()
+                            onDone()
+                        } else Toast.makeText(ctx, err, Toast.LENGTH_LONG).show()
+                    }
                 }) { Text("Restore") }
                 else TextButton(onClick = { pending = null }) { Text("Choose another") }
             },

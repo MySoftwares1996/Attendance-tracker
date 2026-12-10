@@ -349,3 +349,12 @@ fun PageHero(
         }
     }
 }
+
+/** Runs [work] on a background thread and hands its message (null = success) to [done] on the main thread: file and database jobs must never block the screen. */
+fun runOffMain(work: () -> String?, done: (String?) -> Unit) {
+    val main = android.os.Handler(android.os.Looper.getMainLooper())
+    Thread {
+        val msg = runCatching(work).getOrElse { it.message ?: "Something went wrong." }
+        main.post { done(msg) }
+    }.start()
+}

@@ -182,8 +182,9 @@ fun HistoryScreen() {
                 val importer = androidx.activity.compose.rememberLauncherForActivityResult(
                     androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
                 ) { u ->
-                    if (u != null) android.widget.Toast.makeText(ctx,
-                        com.attendance.tracker.backup.BackupManager.importRecords(ctx, u), android.widget.Toast.LENGTH_LONG).show()
+                    if (u != null) runOffMain({ com.attendance.tracker.backup.BackupManager.importRecords(ctx, u) }) { msg ->
+                        android.widget.Toast.makeText(ctx, msg ?: "", android.widget.Toast.LENGTH_LONG).show()
+                    }
                 }
                 if (pastOpen) MarkPastDaysDialog(month.atDay(1).coerceAtMost(LocalDate.now().minusDays(1))) { pastOpen = false }
                 SoftCard(onClick = { pastOpen = true }) {
