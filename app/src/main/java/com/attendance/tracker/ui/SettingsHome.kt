@@ -91,7 +91,7 @@ internal fun <T> MiniChips(options: List<Pair<String, T>>, selected: T, onSelect
             Text(label,
                 Modifier.clip(Soft.pillShape).background(if (on) c.accent else c.cardMuted).pressScale { onSelect(value) }
                     .padding(horizontal = 13.dp, vertical = 7.dp),
-                style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.textPrimary)
+                style = MaterialTheme.typography.labelLarge, color = if (on) c.onAccent else c.textPrimary)
         }
     }
 }
@@ -116,7 +116,7 @@ internal fun <T> Segmented(options: List<Pair<String, T>>, selected: T, onSelect
             val on = value == selected
             Box(Modifier.weight(1f).clip(Soft.pillShape).background(if (on) c.accent else Color.Transparent)
                 .pressScale { onSelect(value) }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
-                Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.textPrimary, maxLines = 1)
+                Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) c.onAccent else c.textPrimary, maxLines = 1)
             }
         }
     }

@@ -289,7 +289,7 @@ fun OfficeMap(
                         Modifier.clip(Soft.pillShape).background(if (sel) c.accent else c.card)
                             .pressScale { satellite = sat }.padding(horizontal = 12.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (sel) androidx.compose.ui.graphics.Color.White else c.textPrimary,
+                        color = if (sel) c.onAccent else c.textPrimary,
                     )
                 }
             }

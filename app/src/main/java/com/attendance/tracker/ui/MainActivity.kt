@@ -269,11 +269,11 @@ private fun SoftNavBar(selected: Int, onSelect: (Int) -> Unit, modifier: Modifie
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NavItem(rememberVectorPainter(Icons.Filled.Home), "Today", selected == 0, Modifier.weight(if (selected == 0) 2f else 1f)) { onSelect(0) }
-        NavItem(rememberVectorPainter(Icons.Filled.DateRange), "History", selected == 1, Modifier.weight(if (selected == 1) 2f else 1f)) { onSelect(1) }
-        NavItem(rememberVectorPainter(Icons.Filled.Star), "Insights", selected == 3, Modifier.weight(if (selected == 3) 2f else 1f)) { onSelect(3) }
-        NavItem(androidx.compose.ui.res.painterResource(com.attendance.tracker.R.drawable.ic_rupee), "Salary", selected == 4, Modifier.weight(if (selected == 4) 2f else 1f)) { onSelect(4) }
-        NavItem(rememberVectorPainter(Icons.Filled.Settings), "Settings", selected == 2, Modifier.weight(if (selected == 2) 2f else 1f)) { onSelect(2) }
+        NavItem(rememberVectorPainter(Icons.Filled.Home), "Today", selected == 0, Modifier.weight(if (selected == 0) 2.4f else 1f)) { onSelect(0) }
+        NavItem(rememberVectorPainter(Icons.Filled.DateRange), "History", selected == 1, Modifier.weight(if (selected == 1) 2.4f else 1f)) { onSelect(1) }
+        NavItem(rememberVectorPainter(Icons.Filled.Star), "Insights", selected == 3, Modifier.weight(if (selected == 3) 2.4f else 1f)) { onSelect(3) }
+        NavItem(androidx.compose.ui.res.painterResource(com.attendance.tracker.R.drawable.ic_rupee), "Salary", selected == 4, Modifier.weight(if (selected == 4) 2.4f else 1f)) { onSelect(4) }
+        NavItem(rememberVectorPainter(Icons.Filled.Settings), "Settings", selected == 2, Modifier.weight(if (selected == 2) 2.4f else 1f)) { onSelect(2) }
     }
 }
 
@@ -294,7 +294,9 @@ private fun NavItem(icon: androidx.compose.ui.graphics.painter.Painter, label: S
         Icon(icon, label, tint = fg, modifier = Modifier.size(22.dp))
         if (selected) {
             Spacer(Modifier.width(8.dp))
-            Text(label, color = fg, style = MaterialTheme.typography.labelLarge)
+            // One line even with the phone's largest text size.
+            Text(label, color = fg, style = MaterialTheme.typography.labelLarge.copy(fontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp)),
+                maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }

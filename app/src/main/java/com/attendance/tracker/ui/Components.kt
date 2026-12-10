@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -103,7 +104,7 @@ fun SoftButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     colors: Pair<Color, Color> = Soft.colors.accent to Soft.colors.accent.copy(alpha = 0.85f),
-    contentColor: Color = Color.White,
+    contentColor: Color = Soft.colors.onAccent,
     icon: Painter? = null,
     enabled: Boolean = true,
 ) {
@@ -111,7 +112,7 @@ fun SoftButton(
     Box(
         modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .heightIn(min = 56.dp)
             .shadow(if (enabled) 14.dp else 0.dp, Soft.pillShape, ambientColor = colors.second.copy(alpha = 0.35f), spotColor = colors.second.copy(alpha = 0.35f))
             .clip(Soft.pillShape)
             .background(Brush.horizontalGradient(listOf(colors.first.copy(alpha = alpha), colors.second.copy(alpha = alpha))))
@@ -143,10 +144,11 @@ fun SoftGhostButton(
     Box(
         modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .heightIn(min = 52.dp)
             .clip(Soft.pillShape)
             .background(background.copy(alpha = if (enabled) 1f else 0.5f))
-            .then(if (enabled) Modifier.pressScale(onClick) else Modifier),
+            .then(if (enabled) Modifier.pressScale(onClick) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -154,7 +156,8 @@ fun SoftGhostButton(
                 Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
             }
-            Text(text, color = tint.copy(alpha = if (enabled) 1f else 0.5f), style = MaterialTheme.typography.labelLarge)
+            Text(text, color = tint.copy(alpha = if (enabled) 1f else 0.5f), style = MaterialTheme.typography.labelLarge,
+                maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }
@@ -275,7 +278,7 @@ fun NoticeCard(icon: Painter, text: String, action: String, tint: Color, backgro
         Text(
             action,
             Modifier.clip(Soft.pillShape).background(tint).pressScale(onClick).padding(horizontal = 14.dp, vertical = 8.dp),
-            color = Color.White, style = MaterialTheme.typography.labelMedium,
+            color = Soft.colors.onAccent, style = MaterialTheme.typography.labelMedium,
         )
     }
 }

@@ -78,6 +78,14 @@ object Undoable {
         }
     }
 
+    /** The ✕ on a punch you added by hand: gone at once, with Undo for 5 seconds. */
+    fun deleteManual(e: AttendanceEvent) {
+        AttendanceController.deleteManualPunch(e)
+        UndoBus.show("${if (e.type == com.attendance.tracker.data.EventType.CHECK_IN) "IN" else "OUT"} at ${clock(e.timeMs)} removed") {
+            AttendanceController.restorePunch(e)
+        }
+    }
+
     fun removePunch(e: AttendanceEvent, reason: String) {
         AttendanceController.removePunch(e, reason)
         UndoBus.show("${if (e.type == com.attendance.tracker.data.EventType.CHECK_IN) "IN" else "OUT"} at ${clock(e.timeMs)} removed") {

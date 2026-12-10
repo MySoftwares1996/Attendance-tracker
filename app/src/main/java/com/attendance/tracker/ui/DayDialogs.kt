@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -65,7 +66,7 @@ fun DayMarkDialog(day: LocalDate, onDismiss: () -> Unit) {
                                 .background(if (sel) c.accent else c.cardMuted)
                                 .pressScale { selected = m }
                                 .padding(horizontal = 14.dp, vertical = 9.dp),
-                            color = if (sel) Color.White else c.textPrimary,
+                            color = if (sel) c.onAccent else c.textPrimary,
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
@@ -125,7 +126,7 @@ fun PermissionDialog(day: LocalDate, onDismiss: () -> Unit) {
                             if (m == 0) "None" else hm(m),
                             Modifier.clip(Soft.pillShape).background(if (sel) c.accent else c.cardMuted)
                                 .pressScale { minutes = m }.padding(horizontal = 14.dp, vertical = 9.dp),
-                            color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelLarge,
+                            color = if (sel) c.onAccent else c.textPrimary, style = MaterialTheme.typography.labelLarge,
                         )
                     }
                 }
@@ -206,7 +207,7 @@ fun MarkPastDaysDialog(initialFrom: LocalDate, onDismiss: () -> Unit) {
                                 .background(if (sel) (if (v) c.success else c.danger) else c.cardMuted)
                                 .pressScale { present = v },
                             contentAlignment = Alignment.Center,
-                        ) { Text(label, color = if (sel) Color.White else c.textSecondary, style = MaterialTheme.typography.labelLarge) }
+                        ) { Text(label, color = if (sel) c.onAccent else c.textSecondary, style = MaterialTheme.typography.labelLarge) }
                     }
                 }
                 Text("Tip: mark all as Present, then tap single days in the calendar to change them to Absent or Leave.",
@@ -264,7 +265,7 @@ fun ManualPunchDialog(initialDay: LocalDate, initialIn: Boolean = true, onDismis
                                 .background(if (sel) (if (v) c.success else c.danger) else c.cardMuted)
                                 .pressScale { isIn = v },
                             contentAlignment = Alignment.Center,
-                        ) { Text(label, color = if (sel) Color.White else c.textSecondary, style = MaterialTheme.typography.labelLarge) }
+                        ) { Text(label, color = if (sel) c.onAccent else c.textSecondary, style = MaterialTheme.typography.labelLarge) }
                     }
                 }
                 Column(
@@ -313,11 +314,14 @@ fun ManualPunchDialog(initialDay: LocalDate, initialIn: Boolean = true, onDismis
 @Composable
 fun MiniAction(label: String, onClick: () -> Unit) {
     val c = Soft.colors
-    Text(
-        label,
-        Modifier.clip(Soft.pillShape).background(c.accentSoft).pressScale(onClick).padding(horizontal = 12.dp, vertical = 7.dp),
-        style = MaterialTheme.typography.labelMedium, color = c.accent, maxLines = 1, softWrap = false,
-    )
+    // At least 40 dp tall so it's easy to hit; long labels wrap to a second line with large text instead of being cut off.
+    Box(
+        Modifier.heightIn(min = 40.dp).clip(Soft.pillShape).background(c.accentSoft).pressScale(onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = c.accent, maxLines = 2, textAlign = TextAlign.Center,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
 }
 
 /** Correct the time of an automatic or manual punch; the original time and reason are kept in the record. */
@@ -387,7 +391,7 @@ fun OutingSection(e: com.attendance.tracker.data.AttendanceEvent) {
                     }
                 }.padding(vertical = 12.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.labelLarge,
-                color = if (selected) Color.White else c.textPrimary)
+                color = if (selected) c.onAccent else c.textPrimary)
         }
     }
     if (onDuty) {

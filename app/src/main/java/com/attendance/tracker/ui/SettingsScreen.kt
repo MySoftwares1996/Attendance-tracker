@@ -483,7 +483,7 @@ internal fun MapScaffold(
                     .pressScale(onPasteLink).padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("\uD83D\uDD17  Paste Google Maps link", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                Text("\uD83D\uDD17  Paste Google Maps link", style = MaterialTheme.typography.labelLarge, color = c.onAccent)
             }
         }
         Column(
@@ -506,7 +506,7 @@ internal fun MapScaffold(
 internal fun ModeButton(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = Soft.colors
     val bg = animatedColor(if (selected) c.accent else c.cardMuted, "modeBg")
-    val fg = animatedColor(if (selected) Color.White else c.textPrimary, "modeFg")
+    val fg = animatedColor(if (selected) c.onAccent else c.textPrimary, "modeFg")
     Box(modifier.height(46.dp).clip(Soft.pillShape).background(bg).pressScale(onClick), contentAlignment = Alignment.Center) {
         Text(label, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
@@ -658,7 +658,7 @@ internal fun GatesStep(
                                     Modifier.weight(1f).height(46.dp).clip(Soft.pillShape).background(if (sel) c.accent else c.cardMuted)
                                         .pressScale { saveName(n) },
                                     contentAlignment = Alignment.Center,
-                                ) { Text(n, color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelLarge) }
+                                ) { Text(n, color = if (sel) c.onAccent else c.textPrimary, style = MaterialTheme.typography.labelLarge) }
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
@@ -694,7 +694,7 @@ internal fun <T> Choices(options: List<Pair<String, T>>, selected: T, onSelect: 
         options.forEach { (label, value) ->
             val sel = value == selected
             val bg = animatedColor(if (sel) c.accent else c.cardMuted, "choiceBg")
-            val fg = animatedColor(if (sel) Color.White else c.textPrimary, "choiceFg")
+            val fg = animatedColor(if (sel) c.onAccent else c.textPrimary, "choiceFg")
             Box(
                 Modifier.weight(1f).height(if (label.contains('\n')) 64.dp else 48.dp).clip(Soft.tileShape).background(bg)
                     .pressScale { onSelect(value) },
@@ -714,7 +714,7 @@ internal fun fmt12(min: Int): String {
 internal fun DayDot(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = Soft.colors
     val bg = animatedColor(if (selected) c.accent else c.cardMuted, "dayBg")
-    val fg = animatedColor(if (selected) Color.White else c.textSecondary, "dayFg")
+    val fg = animatedColor(if (selected) c.onAccent else c.textSecondary, "dayFg")
     Box(modifier.aspectRatio(1f).clip(CircleShape).background(bg).pressScale(onClick), contentAlignment = Alignment.Center) {
         Text(label, color = fg, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
     }

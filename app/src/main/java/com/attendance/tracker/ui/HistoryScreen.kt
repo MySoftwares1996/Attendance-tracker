@@ -111,7 +111,7 @@ fun HistoryScreen() {
     ) {
         item {
             Column(Modifier.padding(top = 6.dp, start = 2.dp)) {
-                Text(if (calendarMode) "Month view & reports" else "Last 14 days", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+                Text(if (calendarMode) "Month view & reports" else "Last 14 days \u00b7 tap a day for details", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
                 Text("History", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
             }
         }
@@ -209,7 +209,7 @@ fun HistoryScreen() {
                         val sel = f == filter
                         Text(f, Modifier.clip(Soft.pillShape).background(if (sel) c.accent else c.card).pressScale { filter = f }
                             .padding(horizontal = 14.dp, vertical = 8.dp),
-                            color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelLarge)
+                            color = if (sel) c.onAccent else c.textPrimary, style = MaterialTheme.typography.labelLarge)
                     }
                 }
                 if (filter != "All") Text("${days.size} day${if (days.size == 1) "" else "s"} in the last 3 months",
@@ -226,7 +226,10 @@ fun HistoryScreen() {
                 }
             }
             items(days, key = { it.first.toString() }) { (day, sum, events) ->
-                DayCard(day, sum, events, expandedByDefault = day == LocalDate.now())
+                // One short row per day; tap it for the full card (bar, breakdown, timeline, actions), tap the card to fold it back.
+                var open by rememberSaveable(day.toString()) { mutableStateOf(day == LocalDate.now()) }
+                if (open) DayCard(day, sum, events, expandedByDefault = true, onFold = { open = false })
+                else DayRow(day, sum, events) { open = true }
             }
         }
         item { Spacer(Modifier.height(NavBarClearance)) }
@@ -242,25 +245,26 @@ private fun dayColors(state: DayState): Pair<Color, Color> {
         DayState.OK -> c.successSoft to c.success
         DayState.SHORT -> c.warningSoft to c.warning
         DayState.ABSENT -> c.dangerSoft to c.danger
-        DayState.LEAVE -> Color(0x268E63E0) to Color(0xFF8E63E0)
-        DayState.TODAY -> c.accent to Color.White
+        DayState.LEAVE -> c.plumSoft to c.plum
+        DayState.TODAY -> c.accent to c.onAccent
         DayState.OFF, DayState.FUTURE -> Color.Transparent to c.textSecondary
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun MonthCalendar(r: MonthReport, selected: LocalDate, picked: Set<LocalDate>, onMonth: (YearMonth) -> Unit, onSelect: (LocalDate) -> Unit) {
     val c = Soft.colors
     val companyTotals = remember(r) { AttendanceController.settings.companyTotals }
     SoftCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("\u2039", Modifier.clip(CircleShape).pressScale { onMonth(r.month.minusMonths(1)) }.padding(horizontal = 14.dp, vertical = 4.dp),
+            Text("\u2039", Modifier.clip(CircleShape).pressScale { onMonth(r.month.minusMonths(1)) }.padding(horizontal = 16.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.headlineSmall, color = c.accent)
             Text(r.month.format(monthTitle), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                 color = c.textPrimary, textAlign = TextAlign.Center)
             val canNext = r.month < YearMonth.now()
             Text("\u203A", Modifier.clip(CircleShape).then(if (canNext) Modifier.pressScale { onMonth(r.month.plusMonths(1)) } else Modifier)
-                .padding(horizontal = 14.dp, vertical = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.headlineSmall, color = if (canNext) c.accent else c.hairline)
         }
         Spacer(Modifier.height(12.dp))
@@ -304,7 +308,7 @@ private fun MonthCalendar(r: MonthReport, selected: LocalDate, picked: Set<Local
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(if (isPicked) "✓${d.date.dayOfMonth}" else "${d.date.dayOfMonth}",
-                                        style = MaterialTheme.typography.labelLarge, color = if (isPicked) Color.White else fg)
+                                        style = MaterialTheme.typography.labelLarge, color = if (isPicked) c.onAccent else fg)
                                     // hours under the date (or what the day was)
                                     val sub = when {
                                         d.workedSec > 0 -> "${d.workedSec / 3600}:${"%02d".format(d.workedSec % 3600 / 60)}"
@@ -312,7 +316,7 @@ private fun MonthCalendar(r: MonthReport, selected: LocalDate, picked: Set<Local
                                         d.state == DayState.ABSENT -> "\u2014"
                                         else -> ""
                                     }
-                                    if (sub.isNotEmpty()) Text(sub, fontSize = 9.sp, color = if (isPicked) Color.White else fg.copy(alpha = 0.85f), maxLines = 1)
+                                    if (sub.isNotEmpty()) Text(sub, fontSize = 9.sp, color = if (isPicked) c.onAccent else fg.copy(alpha = 0.85f), maxLines = 1)
                                 }
                                 // Matches the company report? (saved when you last compared)
                                 companyTotals[d.date.toString()]?.let { co ->
@@ -332,8 +336,8 @@ private fun MonthCalendar(r: MonthReport, selected: LocalDate, picked: Set<Local
             }
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Legend(c.success, "Full"); Legend(c.warning, "Short"); Legend(c.danger, "Absent"); Legend(Color(0xFF8E63E0), "Leave / holiday")
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Legend(c.success, "Full"); Legend(c.warning, "Short"); Legend(c.danger, "Absent"); Legend(c.plum, "Leave / holiday")
         }
     }
 }
@@ -363,9 +367,50 @@ private fun MonthSummary(r: MonthReport, onPdf: () -> Unit, onCsv: () -> Unit, o
     }
 }
 
+/** One line per day in the Days list: status dot, day and date, IN → OUT, and net worked against the target. */
+@Composable
+private fun DayRow(day: LocalDate, sum: com.attendance.tracker.DaySummary, events: List<AttendanceEvent>, onOpen: () -> Unit) {
+    val c = Soft.colors
+    val today = LocalDate.now()
+    val mark = remember(day, events.size) { AttendanceController.dayMark(day) }
+    val hasPunch = events.any { it.type == EventType.CHECK_IN }
+    val close = if (day == today) System.currentTimeMillis() else events.maxOfOrNull { it.timeMs } ?: 0L
+    val net = if (hasPunch) AttendanceController.netWorkedSec(events, close, day) else 0L
+    val target = AttendanceController.netTargetSec(day)
+    val dot = when {
+        day == today -> c.accent
+        mark != null && (mark.fullDayOff || mark == com.attendance.tracker.core.DayMark.HALF_DAY) -> c.plum
+        !hasPunch -> c.danger
+        net >= target -> c.success
+        else -> c.warning
+    }
+    SoftCard(padding = 14.dp, onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (day == today) "Today" else day.format(rowDayFmt), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                Text(when {
+                    mark != null && !hasPunch -> mark.label
+                    hasPunch -> "${fmtTime(sum.firstInMs)} \u2192 ${fmtTime(sum.lastOutMs)}"
+                    else -> "No punches"
+                }, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            if (hasPunch) Column(horizontalAlignment = Alignment.End) {
+                Text(fmtDuration(net), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                if (target > 0) Text("of ${fmtDuration(target)}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
+            Text("\u25BE", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.labelLarge, color = c.textSecondary)
+        }
+    }
+}
+
+private val rowDayFmt = DateTimeFormatter.ofPattern("EEE, d MMM")
+
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun DayCard(day: LocalDate, sum: com.attendance.tracker.DaySummary, events: List<AttendanceEvent>, expandedByDefault: Boolean) {
+private fun DayCard(day: LocalDate, sum: com.attendance.tracker.DaySummary, events: List<AttendanceEvent>, expandedByDefault: Boolean, onFold: (() -> Unit)? = null) {
     val c = Soft.colors
     var expanded by remember { mutableStateOf(expandedByDefault) }
     var markOpen by remember { mutableStateOf(false) }
@@ -385,13 +430,13 @@ private fun DayCard(day: LocalDate, sum: com.attendance.tracker.DaySummary, even
     val away = 0L
     val net = if (hasPunch) AttendanceController.netWorkedSec(events, close, day) else 0L
     val overtime = com.attendance.tracker.core.WorkedTime.overtimeSec(net, AttendanceController.netTargetSec(day)).takeIf { hasPunch } ?: 0L
-    SoftCard(onClick = { expanded = !expanded }) {
+    SoftCard(onClick = { if (onFold != null) onFold() else { expanded = !expanded } }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (day == LocalDate.now()) "Today" else day.format(dayFmt), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 Text(day.format(dateFmt), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
-            if (mark != null) Pill(mark.label, Color(0xFF8E63E0), Color(0x1F8E63E0))
+            if (mark != null) Pill(mark.label, c.plum, c.plumSoft)
             else Pill("${fmtTime(sum.firstInMs)} → ${fmtTime(sum.lastOutMs)}", c.accent, c.accentSoft)
         }
         Spacer(Modifier.height(14.dp))
@@ -403,20 +448,20 @@ private fun DayCard(day: LocalDate, sum: com.attendance.tracker.DaySummary, even
             if (office + lunch == 0L) Spacer(Modifier.weight(1f))
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Legend(c.success, "In office ${fmtDuration(office)}")
             Legend(c.warning, "Break ${fmtDuration(lunch)}")
         }
         if (hasPunch) {
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Legend(c.accent, "Net ${fmtDuration(net)} / ${fmtDuration(AttendanceController.netTargetSec(day))}")
-                if (overtime > 0) Legend(Color(0xFF6A4FE8), "Overtime ${fmtDuration(overtime)}")
+                if (overtime > 0) Legend(c.violet, "Overtime ${fmtDuration(overtime)}")
             }
         }
         if (perm > 0) {
             Spacer(Modifier.height(6.dp))
-            Legend(Color(0xFF0E8C8C), "Permission ${fmtDuration(perm * 60L)} (counted as worked)")
+            Legend(c.teal, "Permission ${fmtDuration(perm * 60L)} (counted as worked)")
         }
         AnimatedVisibility(expanded && !day.isAfter(LocalDate.now()), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Column(Modifier.padding(top = 16.dp)) {
@@ -472,7 +517,7 @@ private fun TimelineRow(e: AttendanceEvent, last: Boolean) {
         Column(Modifier.weight(1f).padding(start = 8.dp, bottom = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(e.type.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                if (isPunch) Text("\u270E Change time", Modifier.clip(Soft.pillShape).pressScale { editOpen = true }.padding(horizontal = 8.dp, vertical = 2.dp),
+                if (isPunch) Text("\u270E Change time", Modifier.clip(Soft.pillShape).pressScale { editOpen = true }.padding(horizontal = 10.dp, vertical = 10.dp),
                     style = MaterialTheme.typography.labelMedium, color = c.accent)
             }
             val acc = e.accuracyM?.let { " · ±${it.toInt()} m" } ?: ""

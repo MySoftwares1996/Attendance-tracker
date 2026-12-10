@@ -84,7 +84,7 @@ fun ApplyLeaveDialog(onDismiss: () -> Unit) {
                             t.label + (bal?.let { " · ${days(it)} left" } ?: ""),
                             Modifier.clip(Soft.pillShape).background(if (sel) c.accent else c.cardMuted)
                                 .pressScale { type = t }.padding(horizontal = 12.dp, vertical = 8.dp),
-                            color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelLarge,
+                            color = if (sel) c.onAccent else c.textPrimary, style = MaterialTheme.typography.labelLarge,
                         )
                     }
                 }
@@ -200,8 +200,7 @@ fun LeavesCard() {
             Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.textPrimary)
         LongWeekendList()
         Spacer(Modifier.height(8.dp))
-        Text(if (editOpen) "Hide yearly quota" else "Change yearly quota", Modifier.clip(Soft.pillShape).pressScale { editOpen = !editOpen }.padding(vertical = 4.dp),
-            style = MaterialTheme.typography.labelMedium, color = c.accent)
+        MiniAction(if (editOpen) "Hide yearly quota \u25B4" else "Change yearly quota \u25BE") { editOpen = !editOpen }
         if (editOpen) {
             val q = remember(tick) { AttendanceController.settings.leaveQuota }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

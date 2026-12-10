@@ -251,7 +251,7 @@ private fun StepCard(
             }
             Spacer(Modifier.width(10.dp))
             if (done) Pill("Done", c.success, c.successSoft)
-            else Pill(if (enabled) "Allow" else "After 1", if (enabled) Color.White else c.textSecondary,
+            else Pill(if (enabled) "Allow" else "After 1", if (enabled) c.onAccent else c.textSecondary,
                 if (enabled) c.accent else c.cardMuted)
         }
         if (hint != null) {

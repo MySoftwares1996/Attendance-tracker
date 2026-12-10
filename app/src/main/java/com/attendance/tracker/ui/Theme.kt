@@ -36,6 +36,17 @@ data class SoftColors(
     val warningSoft: Color,
     val danger: Color,
     val dangerSoft: Color,
+    // Extra named colours (on duty / overtime, permission, leave, leave-by) so they read well in light and dark.
+    val violet: Color,
+    val violetSoft: Color,
+    val teal: Color,
+    val tealSoft: Color,
+    val plum: Color,
+    val plumSoft: Color,
+    val gold: Color,
+    val goldSoft: Color,
+    /** Text and icons on a filled accent or status colour: white in light mode, near-black in dark mode (the fills are lighter there). */
+    val onAccent: Color,
 )
 
 private val LightSoft = SoftColors(
@@ -54,6 +65,15 @@ private val LightSoft = SoftColors(
     warningSoft = Color(0xFFFFF4DB),
     danger = Color(0xFFF0506E),
     dangerSoft = Color(0xFFFFE8EC),
+    violet = Color(0xFF6A4FE8),
+    violetSoft = Color(0xFFEEEAFD),
+    teal = Color(0xFF0E8C8C),
+    tealSoft = Color(0xFFE2F4F4),
+    plum = Color(0xFF8E63E0),
+    plumSoft = Color(0xFFF2ECFC),
+    gold = Color(0xFFB8860B),
+    goldSoft = Color(0xFFFBF3DE),
+    onAccent = Color.White,
 )
 
 private val DarkSoft = SoftColors(
@@ -72,6 +92,15 @@ private val DarkSoft = SoftColors(
     warningSoft = Color(0xFF3A2F16),
     danger = Color(0xFFFF7A93),
     dangerSoft = Color(0xFF3D1F27),
+    violet = Color(0xFFAE9DFF),
+    violetSoft = Color(0xFF2A2549),
+    teal = Color(0xFF4FD1C5),
+    tealSoft = Color(0xFF143331),
+    plum = Color(0xFFC6A8F7),
+    plumSoft = Color(0xFF2E2440),
+    gold = Color(0xFFE6BC55),
+    goldSoft = Color(0xFF362D15),
+    onAccent = Color(0xFF10131C),
 )
 
 val LocalSoft = staticCompositionLocalOf { LightSoft }

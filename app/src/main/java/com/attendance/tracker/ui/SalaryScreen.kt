@@ -149,13 +149,13 @@ fun SalaryScreen() {
             Modifier.fillMaxWidth().clip(Soft.pillShape).background(c.card).padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("\u2039", Modifier.clip(CircleShape).pressScale { month = month.minusMonths(1) }.padding(horizontal = 22.dp, vertical = 4.dp),
+            Text("\u2039", Modifier.clip(CircleShape).pressScale { month = month.minusMonths(1) }.padding(horizontal = 22.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.headlineMedium, color = c.accent)
             Text(month.format(monthFmt), Modifier.weight(1f), textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
             val canNext = month < YearMonth.now()
             Text("\u203A", Modifier.clip(CircleShape).then(if (canNext) Modifier.pressScale { month = month.plusMonths(1) } else Modifier)
-                .padding(horizontal = 22.dp, vertical = 4.dp),
+                .padding(horizontal = 22.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.headlineMedium, color = if (canNext) c.accent else c.hairline)
         }
 
@@ -358,7 +358,7 @@ private fun AttendanceBasis(r: MonthReport) {
         InfoLine("Half days", "${r.halfDays}")
         InfoLine("Leave days (paid)", "${r.leaveDays}")
         InfoLine("Holidays (paid)", "${r.holidayDays}")
-        InfoLine("Overtime", fmtDuration(r.overtimeSec), Color(0xFF6A4FE8))
+        InfoLine("Overtime", fmtDuration(r.overtimeSec), c.violet)
     }
 }
 
@@ -467,7 +467,7 @@ private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, s
                             Box(Modifier.weight(1f).height(46.dp).clip(Soft.tileShape).background(if (sel) c.accent else c.cardMuted)
                                 .pressScale { save(if (v == 0.0) r.copy(pfCapOn = false) else r.copy(pfCapOn = true, pfCapBasic = v)) },
                                 contentAlignment = Alignment.Center) {
-                                Text(label, color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelLarge)
+                                Text(label, color = if (sel) c.onAccent else c.textPrimary, style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
@@ -504,7 +504,7 @@ private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, s
                         val sel = r.dayBasis == v
                         Box(Modifier.weight(1f).height(52.dp).clip(Soft.tileShape).background(if (sel) c.accent else c.cardMuted).pressScale { save(r.copy(dayBasis = v)) },
                             contentAlignment = Alignment.Center) {
-                            Text(label, color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                            Text(label, color = if (sel) c.onAccent else c.textPrimary, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -577,7 +577,7 @@ private fun CustomItems(title: String, items: List<Pair<String, Double>>, onChan
         Text("Add", Modifier.clip(Soft.pillShape).background(c.accent).pressScale {
             val a = amount.toDoubleOrNull()
             if (name.isNotBlank() && a != null && a > 0) { onChange(items + (name.trim() to a)); name = ""; amount = "" }
-        }.padding(horizontal = 14.dp, vertical = 12.dp), color = Color.White, style = MaterialTheme.typography.labelLarge)
+        }.padding(horizontal = 14.dp, vertical = 12.dp), color = c.onAccent, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -669,7 +669,7 @@ private fun ClaimsCard(report: MonthReport, rules: SalaryRules) {
     val otAmt = ot.sumOf { it.second / 3600.0 * rules.overtimeRatePerHour }
     val trKm = travel.sumOf { it.third }
     SoftCard {
-        CardHeader(painterResource(R.drawable.ic_clock), "Claims", report.month.format(monthFmt), Color(0xFF6A4FE8), Color(0x1F6A4FE8))
+        CardHeader(painterResource(R.drawable.ic_clock), "Claims", report.month.format(monthFmt), c.violet, c.violetSoft)
         Spacer(Modifier.height(8.dp))
         if (ot.isNotEmpty()) InfoLine("Overtime ${ot.size} day${if (ot.size == 1) "" else "s"} \u00b7 ${fmtDuration(ot.sumOf { it.second })}",
             if (rules.overtimeRatePerHour > 0) rs(otAmt) else "set OT rate")

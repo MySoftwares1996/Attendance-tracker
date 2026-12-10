@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -279,9 +280,9 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
                     Modifier.clip(Soft.pillShape).background(c.accent).pressScale { startTracking() }.padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(rememberVectorPainter(Icons.Filled.PlayArrow), null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Icon(rememberVectorPainter(Icons.Filled.PlayArrow), null, tint = c.onAccent, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Start", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    Text("Start", color = c.onAccent, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -323,7 +324,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
                         style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                     Text("\u2715", Modifier.clip(CircleShape).pressScale {
                         com.attendance.tracker.update.UpdateManager.setWhatsNewPending(ctx, 0); whatsNew = 0
-                    }.padding(6.dp), color = c.textSecondary)
+                    }.padding(12.dp), color = c.textSecondary)
                 }
                 Text(notes, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = c.textPrimary,
                     maxLines = if (more) Int.MAX_VALUE else 8, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -372,7 +373,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
                     else "No permission left this month. Mark it On duty if it was official work.",
                 yes = if (use > 0) "Use ${fmtDuration(use * 60L)}" else "On duty",
                 no = if (use > 0) "On duty" else "Personal",
-                tint = Color(0xFF0E8C8C),
+                tint = c.teal,
                 onYes = {
                     if (use > 0) {
                         AttendanceController.usePermissionForEarlyLeave(use)
@@ -395,8 +396,8 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
             else ActionTile("\uD83C\uDF74", "Lunch", c.warning) {
                 Undoable.startLunch()?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
             },
-            if (st.duty != null) ActionTile("\u2705", "End\nduty", Color(0xFF6A4FE8), true) { AttendanceController.endDuty() }
-            else ActionTile("\uD83D\uDCBC", "On duty", Color(0xFF6A4FE8)) { dutyOpen = true },
+            if (st.duty != null) ActionTile("\u2705", "End\nduty", c.violet, true) { AttendanceController.endDuty() }
+            else ActionTile("\uD83D\uDCBC", "On duty", c.violet) { dutyOpen = true },
             ActionTile("\u270E", "Missed\npunch", c.accent) { punchOpen = true },
             ActionTile("\u21AA", "Share\ntoday", c.success) {
                 runCatching { ctx.startActivity(AttendanceController.shareIntent(AttendanceController.summaryText(LocalDate.now()))) }
@@ -404,9 +405,9 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
         )
         val more = listOf(
             ActionTile("\u23F1", if (permToday > 0) "Permission\n${if (permToday % 60 == 0) "${permToday / 60}h" else "${permToday / 60}h ${permToday % 60}m"}" else "Permission",
-                Color(0xFF0E8C8C), permToday > 0) { permOpen = true },
-            ActionTile("\uD83C\uDFD6", "Apply\nleave", Color(0xFF8E63E0)) { leaveOpen = true },
-            ActionTile("\uD83D\uDEAA", "Leave by\u2026", Color(0xFFB8860B)) { planOpen = true },
+                c.teal, permToday > 0) { permOpen = true },
+            ActionTile("\uD83C\uDFD6", "Apply\nleave", c.plum) { leaveOpen = true },
+            ActionTile("\uD83D\uDEAA", "Leave by\u2026", c.gold) { planOpen = true },
             ActionTile("\uD83D\uDCC5", plan?.dayOff ?: "Mark\nday", c.accent, plan?.dayOff != null) { markOpen = true },
         )
         var moreActions by rememberSaveable { mutableStateOf(false) }
@@ -436,20 +437,20 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
         st.duty?.let { (since, reason) ->
             ActiveCard(
                 "On duty · $reason", "Since ${clock12(since)} · counts as worked time",
-                hms((now - since) / 1000), Color(0xFF6A4FE8), Color(0x1F6A4FE8), "End duty",
+                hms((now - since) / 1000), c.violet, c.violetSoft, "End duty",
             ) { AttendanceController.endDuty() }
         }
 
-        // ── live analysis ──
-        // ── smart "leave now?" (last 30 min before logout) ──
+        // ── Today: day bar, net worked, leave-by notes and the numbers you act on ──
         val leaveBy = rememberInBackground(now / 60_000, st.today.punches.size, st.status) { LeaveByHolder(AttendanceController.leaveBySuggestion()) }?.s
         var leaveByHidden by rememberSaveable { mutableStateOf(false) }
-        if (leaveBy != null && !leaveByHidden) LeaveByCard(leaveBy, onHide = { leaveByHidden = true })
-        LeaveNowCard(st, plan, live, now)
-
-        if (st.status == WorkStatus.DAY_COMPLETE && live.netSec >= live.netTargetSec)
-            DayCompleteCard(live.netSec, live.netTargetSec, (live.netSec - live.netTargetSec).coerceAtLeast(0))
-        if (stats != null) LiveAnalysis(live, plan, st, stats, usualArrival, commute, monthReport, settings.schedule.maxLunchMinutes, settings.schedule.workDays)
+        val dayDone = st.status == WorkStatus.DAY_COMPLETE && live.netSec >= live.netTargetSec
+        // One Today card: "you can leave at" and "day complete" sit at its top instead of as extra cards.
+        if (stats != null) LiveAnalysis(live, plan, st, stats, usualArrival, commute, monthReport, settings.schedule.maxLunchMinutes, settings.schedule.workDays) {
+            if (dayDone) DayCompleteNote(live.netSec, live.netTargetSec, (live.netSec - live.netTargetSec).coerceAtLeast(0))
+            if (leaveBy != null && !leaveByHidden) LeaveByNote(leaveBy, onHide = { leaveByHidden = true })
+            else LeaveNowNote(st, plan, live, now)
+        }
         else SkeletonCards(listOf(150, 120))
 
         // ── punches ──
@@ -494,7 +495,8 @@ private fun LiveHero(status: WorkStatus, tracking: Boolean, officeName: String?,
                     color = white, style = MaterialTheme.typography.titleSmall)
             }
             Spacer(Modifier.weight(1f))
-            Text(officeName ?: "No office set", color = soft, style = MaterialTheme.typography.labelMedium)
+            Text(officeName ?: "No office set", Modifier.padding(start = 8.dp), color = soft, style = MaterialTheme.typography.labelMedium,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
@@ -509,7 +511,9 @@ private fun LiveHero(status: WorkStatus, tracking: Boolean, officeName: String?,
                     drawArc(Color.White, -90f, 360f * p, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(hms(live.workedSec), color = white, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    // The clock must fit inside the ring even with the phone's largest text size.
+                    val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                    Text(hms(live.workedSec), color = white, fontSize = (22f * minOf(fs, 1.05f) / fs).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"))
                     Text("in office", color = soft, style = MaterialTheme.typography.labelMedium)
                 }
@@ -571,7 +575,7 @@ private fun kindColor(k: DayTimeline.Kind): Color {
     return when (k) {
         DayTimeline.Kind.OFFICE -> c.success
         DayTimeline.Kind.LUNCH -> c.warning
-        DayTimeline.Kind.DUTY -> Color(0xFF6A4FE8)
+        DayTimeline.Kind.DUTY -> c.violet
         DayTimeline.Kind.OUTSIDE -> c.danger
     }
 }
@@ -588,6 +592,7 @@ private fun kindLabel(k: DayTimeline.Kind) = when (k) {
 private fun LiveAnalysis(
     live: LiveDay, plan: DayPlan?, st: com.attendance.tracker.LiveState, stats: AttendanceController.WorkedStats,
     usualArrival: Int?, commute: Pair<Long, Long>?, monthReport: com.attendance.tracker.report.MonthReport?, maxLunchMin: Int, workDays: Set<java.time.DayOfWeek>,
+    notes: @Composable () -> Unit = {},
 ) {
     val c = Soft.colors
     SoftCard {
@@ -603,6 +608,7 @@ private fun LiveAnalysis(
             }
         }
         Spacer(Modifier.height(14.dp))
+        notes()
 
         // Timeline bar: first IN → expected logout (or now, if later)
         val segs = live.segments
@@ -674,7 +680,7 @@ private fun LiveAnalysis(
         when {
             plan?.dayOff != null -> {}
             live.overtimeSec > 0 && st.presence == Presence.INSIDE ->
-                tiles += Tile("\u23F1", "Overtime", "+${fmtDuration(live.overtimeSec)}", "logout was ${clock12(plan?.expectedEnd)}", Color(0xFF6A4FE8))
+                tiles += Tile("\u23F1", "Overtime", "+${fmtDuration(live.overtimeSec)}", "logout was ${clock12(plan?.expectedEnd)}", c.violet)
             live.toGoSec != null ->
                 tiles += Tile("\uD83C\uDFC1", "Logout", clock12(plan?.expectedEnd), "${fmtDuration(live.toGoSec)} to go", c.accent)
             plan?.start == null && plan?.workDay == true ->
@@ -695,7 +701,7 @@ private fun LiveAnalysis(
                 val used = AttendanceController.settings.permissionUsedInMonth(LocalDate.now().toString())
                 val left = (allowance - used).coerceAtLeast(0)
                 tiles += Tile("\u23F3", "Permission", "${fmtDuration(left * 60L)} left", "of ${fmtDuration(allowance * 60L)} this month \u00b7 tap",
-                    if (left == 0) c.danger else Color(0xFF0E8C8C)) { permDialog = true }
+                    if (left == 0) c.danger else c.teal) { permDialog = true }
             }
         }
         // This month so far: time worked against the net target for every working day up to today
@@ -749,7 +755,7 @@ private fun LiveAnalysis(
             banners.forEach { (icon, text, color) ->
                 Row(Modifier.fillMaxWidth().clip(Soft.tileShape).background(color.copy(alpha = 0.10f)).padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(icon, Modifier.width(24.dp), style = MaterialTheme.typography.titleSmall)
+                    Text(icon, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.titleSmall)
                     Text(text, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
                 }
             }
@@ -757,14 +763,15 @@ private fun LiveAnalysis(
                 Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pair.forEach { t ->
                         Column(
-                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(t.color.copy(alpha = 0.09f))
+                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(c.cardMuted)
                                 .then(if (t.onClick != null) Modifier.pressScale(t.onClick) else Modifier)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(t.icon, style = MaterialTheme.typography.labelLarge)
                                 Spacer(Modifier.width(6.dp))
-                                Text(t.label, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(t.label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = c.textSecondary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                if (t.color != c.textSecondary) Box(Modifier.size(8.dp).clip(CircleShape).background(t.color))
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(t.value, style = MaterialTheme.typography.titleLarge, color = c.textPrimary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -775,7 +782,7 @@ private fun LiveAnalysis(
                 }
             }
             if (extra.isNotEmpty()) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                MiniAction(if (showDetails) "Hide details \u25B4" else "Show details \u25BE  net, lunch, averages, arrival") { showDetails = !showDetails }
+                MiniAction(if (showDetails) "Hide details \u25B4" else "More details \u25BE") { showDetails = !showDetails }
             }
         }
     }
@@ -965,7 +972,7 @@ private fun PunchesCard(punches: List<AttendanceEvent>, timeline: List<Attendanc
                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = if (outMs == null) c.success else c.textSecondary, textAlign = TextAlign.End)
                 }
-                if (manual) Text("✕", Modifier.clip(CircleShape).pressScale { AttendanceController.deleteManualPunch(e) }.padding(8.dp),
+                if (manual) Text("✕", Modifier.clip(CircleShape).pressScale { Undoable.deleteManual(e) }.padding(12.dp),
                     color = c.textSecondary, style = MaterialTheme.typography.labelMedium)
             }
         }
@@ -1063,8 +1070,9 @@ private fun LeaveByDialog(onDismiss: () -> Unit) {
  * From 30 minutes before logout: the exact time you can leave, and the earlier options that
  * still complete your day (week balance, permission), with one tap to use permission.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LeaveNowCard(st: com.attendance.tracker.LiveState, plan: DayPlan?, live: LiveDay, nowMs: Long) {
+private fun LeaveNowNote(st: com.attendance.tracker.LiveState, plan: DayPlan?, live: LiveDay, nowMs: Long) {
     val ctx = LocalContext.current
     val c = Soft.colors
     val end = plan?.expectedEnd ?: return
@@ -1077,10 +1085,8 @@ private fun LeaveNowCard(st: com.attendance.tracker.LiveState, plan: DayPlan?, l
     val permLeft = AttendanceController.permissionLeftMin(today) - AttendanceController.permissionMin(today)
     val short = (live.netTargetSec - live.netSec).coerceAtLeast(0)
     val needMin = (((short + 59) / 60 + 29) / 30 * 30).toInt()
-    SoftCard(color = c.successSoft) {
-        Text("\uD83C\uDFC1 You can leave at ${clock12(end)}", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-        Text("$minsLeft min to go \u00b7 net ${fmtDuration(live.netSec)} of ${fmtDuration(live.netTargetSec)}",
-            style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+    TodayNote("\uD83C\uDFC1", "You can leave at ${clock12(end)}",
+        "$minsLeft min to go \u00b7 net ${fmtDuration(live.netSec)} of ${fmtDuration(live.netTargetSec)}") {
         if (balance > 0) Text("\u2696 With your week balance (+${fmtDuration(balance)}) you could leave at ${clock12(end.minusSeconds(minOf(balance, short)))}",
             Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = c.textPrimary)
         if (short > 0 && permLeft >= needMin) {
@@ -1093,6 +1099,24 @@ private fun LeaveNowCard(st: com.attendance.tracker.LiveState, plan: DayPlan?, l
     }
 }
 
+/** A short note at the top of the Today card: icon, one line, one line of detail, optional ✕ and extra content. */
+@Composable
+private fun TodayNote(icon: String, title: String, sub: String, onHide: (() -> Unit)? = null, extra: @Composable () -> Unit = {}) {
+    val c = Soft.colors
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(Soft.tileShape).background(c.cardMuted).padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(icon, Modifier.padding(end = 10.dp), style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
+            if (onHide != null) Text("\u2715", Modifier.clip(CircleShape).pressScale(onHide).padding(12.dp),
+                style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
+        }
+        Column(Modifier.padding(end = 8.dp)) { extra() }
+    }
+}
+
 private class ActionTile(val icon: String, val label: String, val color: Color, val active: Boolean = false, val onClick: () -> Unit)
 
 /** One quick action: icon in a soft circle with a short label underneath; filled when active. */
@@ -1100,11 +1124,11 @@ private class ActionTile(val icon: String, val label: String, val color: Color, 
 private fun ActionTileView(a: ActionTile, modifier: Modifier) {
     val c = Soft.colors
     Column(
-        modifier.clip(RoundedCornerShape(18.dp)).background(if (a.active) a.color.copy(alpha = 0.14f) else Color.Transparent)
+        modifier.clip(RoundedCornerShape(18.dp)).background(if (a.active) a.color.copy(alpha = 0.12f) else Color.Transparent)
             .pressScale(a.onClick).padding(top = 8.dp, bottom = 6.dp, start = 2.dp, end = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(46.dp).clip(CircleShape).background(a.color.copy(alpha = if (a.active) 0.28f else 0.13f)),
+        Box(Modifier.size(46.dp).clip(CircleShape).background(if (a.active) a.color.copy(alpha = 0.24f) else c.cardMuted),
             contentAlignment = Alignment.Center) {
             Text(a.icon, fontSize = 20.sp)
         }
@@ -1132,12 +1156,12 @@ private fun ReviewCard(items: List<com.attendance.tracker.ReviewItem>, onAct: (c
                 com.attendance.tracker.ReviewKind.MISSED_OUT -> Triple("\u23F1", c.danger, "Add OUT")
                 com.attendance.tracker.ReviewKind.SHORT -> Triple("\u25BC", c.warning, "Use permission")
                 com.attendance.tracker.ReviewKind.ABSENT -> Triple("\u2715", c.danger, "Mark")
-                com.attendance.tracker.ReviewKind.GLITCH -> Triple("\u2713", Color(0xFF6A4FE8), "Got it")
+                com.attendance.tracker.ReviewKind.GLITCH -> Triple("\u2713", c.violet, "Got it")
                 com.attendance.tracker.ReviewKind.GAP -> Triple("\uD83D\uDCF4", c.warning, "Add punch")
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(tint), contentAlignment = Alignment.Center) {
-                    Text(icon, color = Color.White, style = MaterialTheme.typography.titleSmall)
+                    Text(icon, color = c.onAccent, style = MaterialTheme.typography.titleSmall)
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
@@ -1147,7 +1171,7 @@ private fun ReviewCard(items: List<com.attendance.tracker.ReviewItem>, onAct: (c
                 Text(action, Modifier.clip(Soft.pillShape).background(c.accentSoft).pressScale { onAct(it) }.padding(horizontal = 12.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.labelLarge, color = c.accent)
                 if (it.kind != com.attendance.tracker.ReviewKind.GLITCH) {
-                    Text("\u2715", Modifier.clip(CircleShape).pressScale { onDismiss(it) }.padding(8.dp), color = c.textSecondary)
+                    Text("\u2715", Modifier.clip(CircleShape).pressScale { onDismiss(it) }.padding(12.dp), color = c.textSecondary)
                 }
             }
         }
@@ -1155,8 +1179,9 @@ private fun ReviewCard(items: List<com.attendance.tracker.ReviewItem>, onAct: (c
 }
 
 /** The earliest time you can leave today with your hours covered by the time you banked this week, plus a few options. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LeaveByCard(sug: com.attendance.tracker.LeaveBySuggestion, onHide: () -> Unit) {
+private fun LeaveByNote(sug: com.attendance.tracker.LeaveBySuggestion, onHide: () -> Unit) {
     val c = Soft.colors
     val ctx = LocalContext.current
     fun remind(atMs: Long) {
@@ -1170,27 +1195,20 @@ private fun LeaveByCard(sug: com.attendance.tracker.LeaveBySuggestion, onHide: (
         Toast.makeText(ctx, "Reminder at ${clock12(atMs - 5 * 60_000L)}", Toast.LENGTH_SHORT).show()
     }
     var others by remember { mutableStateOf(false) }
-    SoftCard(color = c.successSoft, padding = 14.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("You can leave at ${clock12(sug.earliestMs)}", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                Text("Covered by +${fmtDuration(sug.balanceSec)} banked this week", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-            }
-            Text("Remind", Modifier.clip(Soft.pillShape).background(c.accent).pressScale { remind(sug.earliestMs) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.labelLarge, color = Color.White)
-            Text("\u2715", Modifier.padding(start = 4.dp).clip(CircleShape).pressScale(onHide).padding(8.dp),
-                style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
+    TodayNote("\uD83D\uDEAA", "You can leave at ${clock12(sug.earliestMs)}", "Covered by +${fmtDuration(sug.balanceSec)} banked this week", onHide) {
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            MiniAction("\uD83D\uDD14 Remind me") { remind(sug.earliestMs) }
+            if (sug.options.size > 1) MiniAction(if (others) "Hide other times \u25B4" else "Other times \u25BE") { others = !others }
         }
-        if (sug.options.size > 1) {
-            Text(if (others) "Hide other times \u25B4" else "Other times \u25BE", Modifier.padding(top = 6.dp).clip(Soft.pillShape).pressScale { others = !others }.padding(vertical = 4.dp),
-                style = MaterialTheme.typography.labelMedium, color = c.accent)
-            if (others) sug.options.forEach { o ->
-                Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale { remind(o.atMs) }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(clock12(o.atMs), Modifier.width(88.dp), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+        if (others) sug.options.forEach { o ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(clock12(o.atMs), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
                     Text(if (o.balanceAfterSec >= 0) "keeps +${fmtDuration(o.balanceAfterSec)} banked" else "uses ${fmtDuration(-o.balanceAfterSec)} more",
-                        Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                    Text("Remind", style = MaterialTheme.typography.labelMedium, color = c.accent)
+                        style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                 }
+                MiniAction("Remind") { remind(o.atMs) }
             }
         }
     }
@@ -1232,7 +1250,7 @@ private fun SetupCoachCard(permTick: Int, onOpenSetup: () -> Unit) {
                 if (!item.done) onOpenSetup()
             }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(22.dp).clip(CircleShape).background(if (item.done) c.success else c.cardMuted), contentAlignment = Alignment.Center) {
-                    if (item.done) Text("\u2713", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    if (item.done) Text("\u2713", color = c.onAccent, style = MaterialTheme.typography.labelMedium)
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
@@ -1242,7 +1260,6 @@ private fun SetupCoachCard(permTick: Int, onOpenSetup: () -> Unit) {
             }
         }
         Spacer(Modifier.height(4.dp))
-        Text("Hide this", Modifier.clip(Soft.pillShape).pressScale { prefs.edit().putBoolean("coachHidden", true).apply(); tick++ }.padding(horizontal = 10.dp, vertical = 6.dp),
-            style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+        MiniAction("Hide this") { prefs.edit().putBoolean("coachHidden", true).apply(); tick++ }
     }
 }

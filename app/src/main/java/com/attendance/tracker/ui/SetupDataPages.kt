@@ -309,7 +309,7 @@ internal fun HealthStep(open: (Page) -> Unit) {
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(26.dp).clip(CircleShape).background(col), contentAlignment = Alignment.Center) {
-                        Text(sym, color = Color.White, style = MaterialTheme.typography.labelLarge)
+                        Text(sym, color = c.onAccent, style = MaterialTheme.typography.labelLarge)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -331,7 +331,7 @@ internal fun HealthStep(open: (Page) -> Unit) {
                     } else if (f != null && ch.level != com.attendance.tracker.health.Level.OK) {
                         Spacer(Modifier.width(8.dp))
                         Text(if (f == com.attendance.tracker.health.Fix.ACK_GAPS) "Got it" else "Fix", Modifier.clip(Soft.pillShape).background(col).pressScale { fix(f) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                            color = Color.White, style = MaterialTheme.typography.labelMedium)
+                            color = c.onAccent, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }

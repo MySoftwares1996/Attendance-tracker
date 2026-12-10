@@ -89,11 +89,11 @@ fun YearCalendarDialog(year: Int, onDismiss: () -> Unit) {
             .map { ym -> ym to runCatching { MonthReports.build(ym) }.getOrNull() }
     }
     fun color(s: DayState, half: Boolean): Color = when {
-        half -> Color(0xFFF59F00)
-        s == DayState.OK -> Color(0xFF12B886)
-        s == DayState.SHORT -> Color(0xFFF59F00).copy(alpha = 0.6f)
-        s == DayState.ABSENT -> Color(0xFFF0506E)
-        s == DayState.LEAVE -> Color(0xFF8E63E0)
+        half -> c.warning
+        s == DayState.OK -> c.success
+        s == DayState.SHORT -> c.warning.copy(alpha = 0.6f)
+        s == DayState.ABSENT -> c.danger
+        s == DayState.LEAVE -> c.plum
         else -> Color.Transparent
     }
     AlertDialog(
@@ -102,7 +102,7 @@ fun YearCalendarDialog(year: Int, onDismiss: () -> Unit) {
         text = {
             Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf("Worked" to Color(0xFF12B886), "Leave / holiday" to Color(0xFF8E63E0), "Absent" to Color(0xFFF0506E), "Half / short" to Color(0xFFF59F00))
+                    listOf("Worked" to c.success, "Leave / holiday" to c.plum, "Absent" to c.danger, "Half / short" to c.warning)
                         .forEach { (l, col) -> Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(8.dp).clip(CircleShape).background(col)); Spacer(Modifier.width(4.dp))
                             Text(l, style = MaterialTheme.typography.labelSmall, color = c.textSecondary) } }
@@ -197,12 +197,12 @@ fun TrailMap(t: AttendanceController.Trail, office: com.attendance.tracker.core.
             val scale = minOf((size.width - 2 * pad) / spanX, (size.height - 2 * pad) / spanY)
             fun p(lat: Double, lng: Double) = Offset((pad + (lng - minLng) * kx * scale).toFloat(), (size.height - pad - (lat - minLat) * scale).toFloat())
             val path = Path().apply { outline.forEachIndexed { i, (la, ln) -> val o = p(la, ln); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() }
-            drawPath(path, Color(0x2212B886)); drawPath(path, Color(0xFF12B886), style = Stroke(3f))
-            office.gates.forEach { g -> drawCircle(Color(0xFF5B6CFF), 10f, p(g.lat, g.lng)) }
+            drawPath(path, c.success.copy(alpha = 0.13f)); drawPath(path, c.success, style = Stroke(3f))
+            office.gates.forEach { g -> drawCircle(c.accent, 10f, p(g.lat, g.lng)) }
             t.points.forEachIndexed { i, pt ->
                 val o = p(pt.lat, pt.lng)
-                if (i > 0) { val prev = t.points[i - 1]; drawLine(Color(0x88F59F00), p(prev.lat, prev.lng), o, 3f) }
-                drawCircle(if (pt.timeMs <= t.punchMs) Color(0xFFF59F00) else Color(0xFFF0506E), 6f, o)
+                if (i > 0) { val prev = t.points[i - 1]; drawLine(c.warning.copy(alpha = 0.53f), p(prev.lat, prev.lng), o, 3f) }
+                drawCircle(if (pt.timeMs <= t.punchMs) c.warning else c.danger, 6f, o)
             }
         }
 }
