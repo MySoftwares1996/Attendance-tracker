@@ -21,6 +21,11 @@ object CrashLog {
         }
     }
 
+    /** Records an error that was caught and survived (tracking carried on), so it can still be looked at later. */
+    fun recordCaught(ctx: Context, where: String, err: Throwable) {
+        runCatching { save(ctx.applicationContext, "caught in $where", err) }
+    }
+
     private fun save(ctx: Context, thread: String, err: Throwable) {
         val f = File(ctx.filesDir, FILE)
         val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"

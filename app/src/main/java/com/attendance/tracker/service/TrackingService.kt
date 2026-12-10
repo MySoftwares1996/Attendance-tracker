@@ -82,10 +82,14 @@ class TrackingService : LifecycleService() {
         override fun onLocationResult(result: LocationResult) {
             val samples = result.locations.map { it.toSample() }
             lifecycleScope.launch(worker) {
-                samples.forEach { AttendanceController.onLocation(it) }
+                // One bad reading must never stop the ones after it, or crash the tracker.
+                samples.forEach { s ->
+                    try { AttendanceController.onLocation(s) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (t: Throwable) { com.attendance.tracker.CrashLog.recordCaught(applicationContext, "location", t) }
+                }
                 withContext(Dispatchers.Main) {
-                    applyMode(force = false)
-                    updateNotification()
+                    runCatching { applyMode(force = false); updateNotification() }
                 }
             }
         }
@@ -107,7 +111,10 @@ class TrackingService : LifecycleService() {
                 CurrentLocationRequest.Builder().setPriority(Priority.PRIORITY_HIGH_ACCURACY)
                     .setMaxUpdateAgeMillis(20_000).setDurationMillis(25_000).build(), null
             ).addOnSuccessListener { loc ->
-                if (loc != null) lifecycleScope.launch(worker) { AttendanceController.onLocation(loc.toSample()) }
+                if (loc != null) lifecycleScope.launch(worker) {
+                    runCatching { AttendanceController.onLocation(loc.toSample()) }
+                        .onFailure { com.attendance.tracker.CrashLog.recordCaught(applicationContext, "catch-up location", it) }
+                }
             }
         } catch (_: SecurityException) { }
     }
@@ -172,17 +179,21 @@ class TrackingService : LifecycleService() {
             ticker = lifecycleScope.launch {
                 while (isActive) {
                     val now = System.currentTimeMillis()
-                    withContext(worker) {
-                        AttendanceController.recordHeartbeat(now, resumed = false)
-                        AttendanceController.tick(now)
-                    }
-                    watchdog()
-                    // Inside but no reading for a few minutes (phone asleep, weak signal): ask for a fresh one.
-                    val live = AttendanceController.state.value
-                    if (live.presence == com.attendance.tracker.core.Presence.INSIDE &&
-                        now - (live.lastAcceptedMs ?: 0L) > 5 * 60_000L && now - lastCatchUpMs > 10 * 60_000L) catchUpFix()
-                    applyMode(force = false)
-                    updateNotification()
+                    // Each pass is guarded: an error is logged and the next minute runs as normal, so tracking never stops on its own.
+                    try {
+                        withContext(worker) {
+                            AttendanceController.recordHeartbeat(now, resumed = false)
+                            AttendanceController.tick(now)
+                        }
+                        watchdog()
+                        // Inside but no reading for a few minutes (phone asleep, weak signal): ask for a fresh one.
+                        val live = AttendanceController.state.value
+                        if (live.presence == com.attendance.tracker.core.Presence.INSIDE &&
+                            now - (live.lastAcceptedMs ?: 0L) > 5 * 60_000L && now - lastCatchUpMs > 10 * 60_000L) catchUpFix()
+                        applyMode(force = false)
+                        updateNotification()
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (t: Throwable) { com.attendance.tracker.CrashLog.recordCaught(applicationContext, "tracking tick", t) }
                     runCatching { UpdateManager.checkIfDue(applicationContext) }
                     // Wake at the start of each minute (or every 20 s), so the notification shows the same minute as the app.
                     val toNextMinute = 60_000L - System.currentTimeMillis() % 60_000L + 300L

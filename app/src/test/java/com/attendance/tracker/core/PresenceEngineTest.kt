@@ -352,4 +352,21 @@ class PresenceEngineTest {
         }
         assertEquals(listOf(Presence.OUTSIDE), punches)
     }
+
+    @Test fun resetForgetsAHalfCountedWeakReading() {
+        val e = PresenceEngine(Presence.INSIDE)
+        // 13:00: one weak reading ~600 m out (circle 400 m clear of the boundary): counted, not yet an OUT.
+        val r1 = e.process(at(1_000.0, 500f, 0L), office, cfg, 0L) as PresenceEngine.Result.Accepted
+        assertNull(r1.transition)
+        // A manual punch resets the engine (still inside).
+        e.reset(Presence.INSIDE)
+        // 18:00: another weak reading. It is only the first one now, so no OUT, and certainly none dated 13:00.
+        val t = 5 * 3_600_000L
+        val r2 = e.process(at(1_000.0, 500f, t), office, cfg, t) as PresenceEngine.Result.Accepted
+        assertNull(r2.transition)
+        assertEquals(Presence.INSIDE, e.presence)
+        // A minute later the second weak reading confirms the OUT, timed at 18:00.
+        val r3 = e.process(at(1_000.0, 500f, t + 61_000L), office, cfg, t + 61_000L) as PresenceEngine.Result.Accepted
+        assertEquals(t, r3.transition!!.atMs)
+    }
 }

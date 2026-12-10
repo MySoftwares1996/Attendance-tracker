@@ -87,9 +87,11 @@ object BackupManager {
         // On-phone daily copy (atomic: temp file then rename)
         runCatching {
             val dir = localDir(ctx)
-            val tmp = File(dir, "tmp.part"); tmp.writeText(text)
+            val tmp = File(dir, "tmp-${System.nanoTime()}.part"); tmp.writeText(text)
             tmp.renameTo(File(dir, "auto-${LocalDate.now()}.json"))
             dir.listFiles { f -> f.name.startsWith("auto-") }.orEmpty().sortedByDescending { it.name }.drop(KEEP_LOCAL).forEach { it.delete() }
+            // Leftovers of a write that was cut off (phone switched off mid-save).
+            dir.listFiles { f -> f.name.endsWith(".part") && System.currentTimeMillis() - f.lastModified() > 3_600_000L }.orEmpty().forEach { it.delete() }
         }
         val uri = backupUri(ctx) ?: return false
         val outText = storedPassword(ctx)?.let { com.attendance.tracker.core.BackupCrypto.encrypt(text, it) } ?: text
@@ -105,7 +107,7 @@ object BackupManager {
     /** Saves an on-phone copy of everything now under [name] (e.g. before a reset). */
     fun saveLocal(ctx: Context, name: String): Boolean = runCatching {
         val dir = localDir(ctx)
-        val tmp = File(dir, "tmp.part"); tmp.writeText(export(ctx).toString()); check(tmp.renameTo(File(dir, "$name.json")))
+        val tmp = File(dir, "tmp-${System.nanoTime()}.part"); tmp.writeText(export(ctx).toString()); check(tmp.renameTo(File(dir, "$name.json")))
     }.isSuccess
 
     private fun prefsJson(ctx: Context, file: String): JSONObject {
@@ -199,7 +201,7 @@ object BackupManager {
         val safety = export(ctx).toString()
         if (saveCurrent) runCatching {
             val dir = localDir(ctx)
-            val tmp = File(dir, "tmp.part"); tmp.writeText(safety); tmp.renameTo(File(dir, "before-restore.json"))
+            val tmp = File(dir, "tmp-${System.nanoTime()}.part"); tmp.writeText(safety); tmp.renameTo(File(dir, "before-restore.json"))
         }.onFailure { return "Couldn't save a safety copy first, so nothing was changed." }
         return try {
             applyParsed(ctx, parsed)

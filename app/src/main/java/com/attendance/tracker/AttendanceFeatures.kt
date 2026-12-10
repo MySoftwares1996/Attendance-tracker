@@ -328,7 +328,10 @@ fun AttendanceController.reviewItems(): List<ReviewItem> {
             ReviewItem("gap${e.id}", ReviewKind.GAP, day, "Phone wasn't tracking ${h1}:${m1}\u2013${h2}:${m2}",
                 "Were you in the office? Add an IN or OUT if a punch was missed.", e.timeMs)
         }
-    return (glitches + gaps + items.sortedByDescending { it.date }).filter { it.key !in dismissed }.take(6)
+    val all = glitches + gaps + items.sortedByDescending { it.date }
+    // Forget dismissals for items that can no longer appear (older than the two-week window), so the list doesn't grow forever.
+    if (dismissed.size > 60) settings.reviewDismissed = dismissed.intersect(all.map { it.key }.toSet())
+    return all.filter { it.key !in dismissed }.take(6)
 }
 
 // ───────────── Smart "leave by" ─────────────

@@ -110,14 +110,22 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
     private var sustainSinceMs = 0L
     private var sustainCount = 0
 
+    /**
+     * Starts again from [p] (a manual punch, an office change, a restore). Everything the engine remembered about
+     * readings before this moment is forgotten, so an old half-counted reading can never complete (or time) a new punch.
+     */
     fun reset(p: Presence) {
         sustainDir = null; sustainSinceMs = 0L; sustainCount = 0
         presence = p
         candidate = null
         candidateCount = 0
+        candidateSinceMs = 0L; candidatePrevMs = 0L
+        candidatePrevSample = null; candidateFirstSample = null
         lastAccepted = null
         consecutiveJumpRejects = 0
-        lastGate = null
+        lastGate = null; lastGateMs = 0L; gateVisitStartMs = 0L
+        lastGateCoreMs = 0L; gateCoreVisitStartMs = 0L; lastCoreGateId = null
+        coarseFarCount = 0; coarseFirstMs = 0L
     }
 
     /**

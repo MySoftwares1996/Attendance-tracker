@@ -348,7 +348,11 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
         if (review.isNotEmpty()) ReviewCard(review,
             onAct = { item ->
                 if (item.kind == com.attendance.tracker.ReviewKind.GLITCH) { AttendanceController.settings.reviewAckMs = item.atMs; reviewTick++ }
-                else reviewDialog = item
+                else {
+                    // A tracking gap is answered once you've looked at it: it doesn't come back after the punch is added.
+                    if (item.kind == com.attendance.tracker.ReviewKind.GAP) AttendanceController.settings.reviewDismissed = AttendanceController.settings.reviewDismissed + item.key
+                    reviewDialog = item
+                }
             },
             onDismiss = { item -> AttendanceController.settings.reviewDismissed = AttendanceController.settings.reviewDismissed + item.key; reviewTick++ })
 

@@ -547,6 +547,7 @@ object AttendanceController {
     // ───────────── missed punches ─────────────
 
     /** Adds a punch the phone missed (battery dead, phone off). Clearly marked as manual. */
+    @Synchronized
     fun addManualPunch(isIn: Boolean, timeMs: Long, reason: String): Long {
         val id = db.insertEvent(timeMs, if (isIn) EventType.CHECK_IN else EventType.CHECK_OUT, "$MANUAL_PREFIX${reason.trim()}")
         followLatestPunch(isIn, timeMs)
@@ -578,6 +579,7 @@ object AttendanceController {
     }
 
     /** Undo of [editPunch]: the punch gets back its original time and note. */
+    @Synchronized
     fun undoEditPunch(original: com.attendance.tracker.data.AttendanceEvent) {
         db.updateEvent(original.id, original.timeMs, original.detail)
         refresh()
@@ -617,6 +619,7 @@ object AttendanceController {
      * Corrects the time of an IN / OUT. The original time and your reason stay in the record
      * ("Edited from 9:27 AM · reason"), so a correction is never hidden.
      */
+    @Synchronized
     fun editPunch(e: com.attendance.tracker.data.AttendanceEvent, newMs: Long, reason: String) {
         if (e.type != EventType.CHECK_IN && e.type != EventType.CHECK_OUT) return
         val base = e.detail.substringBefore(" \u00b7 Edited from ")
@@ -697,6 +700,7 @@ object AttendanceController {
         refresh()
     }
 
+    @Synchronized
     fun deleteManualPunch(e: com.attendance.tracker.data.AttendanceEvent) {
         if (e.detail.startsWith(MANUAL_PREFIX)) { db.deleteEvent(e.id); refresh() }
     }
@@ -860,6 +864,7 @@ object AttendanceController {
     }
 
     /** "I'm in" from the morning check: a clearly labelled manual IN at the moment of the tap. */
+    @Synchronized
     fun recordInNow() {
         (app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(MORNING_ID)
         if (plan().start == null) addManualPunch(true, System.currentTimeMillis(), "Confirmed at morning check")
@@ -1205,6 +1210,7 @@ object AttendanceController {
         return Triple(short, need, left)
     }
 
+    @Synchronized
     fun usePermissionForEarlyLeave(minutes: Int) {
         val today = LocalDate.now()
         val add = minutes.coerceAtMost(permissionLeftMin(today) - permissionMin(today)).coerceAtLeast(0)
@@ -1218,6 +1224,7 @@ object AttendanceController {
         confirmPendingDuty("Official work")
     }
 
+    @Synchronized
     fun dismissEarlyLeave() {
         settings.pendingDutyOutMs = 0L
         cancelEarlyLeave()
@@ -1266,6 +1273,7 @@ object AttendanceController {
         refresh()
     }
 
+    @Synchronized
     @Synchronized
     fun dismissPendingDuty() { dismissPendingDutySilently(); refresh() }
 
@@ -1417,6 +1425,7 @@ object AttendanceController {
     }
 
     /** Office/geofence changed: forget the old inside/outside decision and re-arm geofences. */
+    @Synchronized
     fun onOfficeChanged() {
         engine.reset(Presence.UNKNOWN)
         settings.presence = Presence.UNKNOWN
