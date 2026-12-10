@@ -416,10 +416,13 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
                     more.forEach { a -> ActionTileView(a, Modifier.weight(1f)) }
                 }
             }
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                MiniAction(if (moreActions) "Less \u25B4" else "More \u25BE  Permission \u00b7 Leave \u00b7 Leave by \u00b7 Mark day") { moreActions = !moreActions }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                MiniAction(if (moreActions) "Less \u25B4" else "More \u25BE") { moreActions = !moreActions }
+                MiniAction("\uD83D\uDD0D No punch?") { whyOpen = true }
             }
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { MiniAction("\uD83D\uDD0D No punch recorded? Find out why") { whyOpen = true } }
+            if (!moreActions) Text("More: Permission \u00b7 Leave \u00b7 Leave by \u00b7 Mark day", Modifier.fillMaxWidth().padding(top = 6.dp),
+                style = MaterialTheme.typography.labelSmall, color = c.textSecondary, textAlign = TextAlign.Center)
         }
 
         // ── active lunch / duty ──
@@ -1094,7 +1097,7 @@ private fun ActionTileView(a: ActionTile, modifier: Modifier) {
     val c = Soft.colors
     Column(
         modifier.clip(RoundedCornerShape(18.dp)).background(if (a.active) a.color.copy(alpha = 0.14f) else Color.Transparent)
-            .pressScale(a.onClick).padding(vertical = 8.dp),
+            .pressScale(a.onClick).padding(top = 8.dp, bottom = 6.dp, start = 2.dp, end = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(46.dp).clip(CircleShape).background(a.color.copy(alpha = if (a.active) 0.28f else 0.13f)),
@@ -1103,7 +1106,7 @@ private fun ActionTileView(a: ActionTile, modifier: Modifier) {
         }
         Spacer(Modifier.height(6.dp))
         Text(a.label, style = MaterialTheme.typography.labelMedium, color = if (a.active) a.color else c.textPrimary,
-            textAlign = TextAlign.Center, maxLines = 2, lineHeight = 14.sp)
+            textAlign = TextAlign.Center, maxLines = 2, minLines = 2, lineHeight = 15.sp)
     }
 }
 
