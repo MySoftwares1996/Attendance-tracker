@@ -129,6 +129,18 @@ fun PermissionDialog(day: LocalDate, onDismiss: () -> Unit) {
                         )
                     }
                 }
+                // Exact minutes: type them, or nudge by 5.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MiniAction("\u2212 5") { minutes = (minutes - 5).coerceAtLeast(0) }
+                    OutlinedTextField(
+                        value = if (minutes == 0) "" else minutes.toString(),
+                        onValueChange = { v -> minutes = (v.filter { it.isDigit() }.take(3).toIntOrNull() ?: 0).coerceAtMost(left) },
+                        modifier = Modifier.weight(1f), singleLine = true, label = { Text("Exact minutes") },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        textStyle = MaterialTheme.typography.titleSmall.copy(textAlign = TextAlign.Center),
+                    )
+                    MiniAction("+ 5") { minutes = (minutes + 5).coerceAtMost(left) }
+                }
                 Column(Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.accentSoft).padding(14.dp)) {
                     Text("This month: ${hm(usedElsewhere + minutes)} used of ${hm(allowance)} · ${hm((left - minutes).coerceAtLeast(0))} left",
                         style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
@@ -146,9 +158,9 @@ fun PermissionDialog(day: LocalDate, onDismiss: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Monthly allowance", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = c.accent)
-                        MiniAction("−") { allowance = (allowance - 30).coerceAtLeast(0) }
+                        MiniAction("−") { allowance = (allowance - 15).coerceAtLeast(0) }
                         Text(hm(allowance), Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                        MiniAction("+") { allowance = (allowance + 30).coerceAtMost(24 * 60) }
+                        MiniAction("+") { allowance = (allowance + 15).coerceAtMost(24 * 60) }
                     }
                 }
             }
