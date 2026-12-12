@@ -342,12 +342,6 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
                 else -> {}
             }
         }
-        if (review.isNotEmpty()) ReviewCard(review,
-            onAct = { item ->
-                if (item.kind == com.attendance.tracker.ReviewKind.GLITCH) { AttendanceController.settings.reviewAckMs = item.atMs; reviewTick++ }
-                else reviewDialog = item
-            },
-            onDismiss = { item -> AttendanceController.settings.reviewDismissed = AttendanceController.settings.reviewDismissed + item.key; reviewTick++ })
 
         SetupCoachCard(permTick, onOpenSetup)
 
@@ -378,6 +372,13 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
 
         // ── live hero ──
         LiveHero(st.status, st.trackingOn, settings.office?.name, plan, live, st.today.punches.firstOrNull { it.type == EventType.CHECK_IN }?.timeMs)
+        WeekStrip(st.today.punches.size, now / 60_000)
+        if (review.isNotEmpty()) ReviewCard(review,
+            onAct = { item ->
+                if (item.kind == com.attendance.tracker.ReviewKind.GLITCH) { AttendanceController.settings.reviewAckMs = item.atMs; reviewTick++ }
+                else reviewDialog = item
+            },
+            onDismiss = { item -> AttendanceController.settings.reviewDismissed = AttendanceController.settings.reviewDismissed + item.key; reviewTick++ })
 
         // ── quick actions: a grid of tiles, 4 per row, all visible at once ──
         val permToday = AttendanceController.permissionMin(LocalDate.now())
@@ -1041,10 +1042,26 @@ private data class LeaveByHolder(val s: com.attendance.tracker.LeaveBySuggestion
 @Composable
 private fun ReviewCard(items: List<com.attendance.tracker.ReviewItem>, onAct: (com.attendance.tracker.ReviewItem) -> Unit, onDismiss: (com.attendance.tracker.ReviewItem) -> Unit) {
     val c = Soft.colors
+    var open by rememberSaveable { mutableStateOf(false) }
+    if (!open) {
+        // One slim line under the hero; tap to see and handle each item.
+        SoftCard(onClick = { open = true }, padding = 12.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Pill("${items.size}", c.danger, c.dangerSoft)
+                Spacer(Modifier.width(10.dp))
+                Text(if (items.size == 1) items[0].title else "${items.size} days need a look", Modifier.weight(1f), maxLines = 1,
+                    style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                Text("Review \u203A", style = MaterialTheme.typography.labelLarge, color = c.accent)
+            }
+        }
+        return
+    }
     SoftCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Review", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
             Pill("${items.size}", c.danger, c.dangerSoft)
+            Text("Hide", Modifier.padding(start = 6.dp).clip(Soft.pillShape).pressScale { open = false }.padding(horizontal = 10.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
         }
         items.forEachIndexed { i, it ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
@@ -1162,5 +1179,44 @@ private fun SetupCoachCard(permTick: Int, onOpenSetup: () -> Unit) {
         Spacer(Modifier.height(4.dp))
         Text("Hide this", Modifier.clip(Soft.pillShape).pressScale { prefs.edit().putBoolean("coachHidden", true).apply(); tick++ }.padding(horizontal = 10.dp, vertical = 6.dp),
             style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+    }
+}
+
+/** This week at a glance: one dot per day (full, short, absent, leave); tap a day to open it in History. */
+@Composable
+private fun WeekStrip(punchCount: Int, minuteKey: Long) {
+    val c = Soft.colors
+    val today = LocalDate.now()
+    val monday = today.with(java.time.DayOfWeek.MONDAY)
+    val days = rememberInBackground(punchCount, today, minuteKey / 10) {
+        val reports = (listOf(monday, monday.plusDays(6)).map { java.time.YearMonth.from(it) }.distinct())
+            .flatMap { com.attendance.tracker.report.MonthReports.build(it).days }
+        (0L..6L).map { monday.plusDays(it) }.map { d -> reports.firstOrNull { it.date == d } }
+    } ?: return
+    SoftCard(padding = 12.dp) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            days.forEachIndexed { i, r ->
+                val d = monday.plusDays(i.toLong())
+                val (bg, fg) = when (r?.state) {
+                    com.attendance.tracker.report.DayState.OK -> c.successSoft to c.success
+                    com.attendance.tracker.report.DayState.SHORT -> c.warningSoft to c.warning
+                    com.attendance.tracker.report.DayState.ABSENT -> c.dangerSoft to c.danger
+                    com.attendance.tracker.report.DayState.LEAVE -> Color(0x268E63E0) to Color(0xFF8E63E0)
+                    com.attendance.tracker.report.DayState.TODAY -> c.accent to Color.White
+                    else -> c.cardMuted to c.textSecondary
+                }
+                Column(
+                    Modifier.clip(RoundedCornerShape(14.dp)).pressScale { UiChrome.requestDay = d; UiChrome.requestTab = 1 }.padding(horizontal = 4.dp, vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()),
+                        style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
+                    Box(Modifier.padding(top = 4.dp).size(38.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+                        Text(if (r != null && r.workedSec > 0) "${r.workedSec / 3600}:${"%02d".format(r.workedSec % 3600 / 60)}" else "${d.dayOfMonth}",
+                            fontSize = 10.sp, color = fg, maxLines = 1)
+                    }
+                }
+            }
+        }
     }
 }

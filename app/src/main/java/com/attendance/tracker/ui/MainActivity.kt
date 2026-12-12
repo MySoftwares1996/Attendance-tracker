@@ -1,5 +1,7 @@
 package com.attendance.tracker.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.slideOutHorizontally
@@ -221,6 +223,18 @@ private fun MainContent() {
                 else -> SettingsScreen()
             }
         }
+        UiChrome.undo?.let { u ->
+            LaunchedEffect(u.id) { kotlinx.coroutines.delay(6000); if (UiChrome.undo?.id == u.id) UiChrome.undo = null }
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(start = 22.dp, end = 22.dp, bottom = 96.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp)).background(Color(0xFF23273A)).padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(u.text, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                Text("UNDO", Modifier.clip(Soft.pillShape).pressScale { u.action(); UiChrome.undo = null }.padding(horizontal = 14.dp, vertical = 12.dp),
+                    color = Color(0xFF9FB0FF), style = MaterialTheme.typography.labelLarge)
+            }
+        }
         androidx.compose.animation.AnimatedVisibility(
             visible = !UiChrome.fullScreen,
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -235,6 +249,12 @@ private fun MainContent() {
 /** Lets a screen go full screen (hides the bottom tabs, draws under the status bar). */
 object UiChrome {
     var fullScreen by mutableStateOf(false)
+    /** A "Saved · Undo" bar shown above the bottom tabs for a few seconds. */
+    class UndoMsg(val text: String, val action: () -> Unit, val id: Long = System.nanoTime())
+    var undo by mutableStateOf<UndoMsg?>(null)
+    /** A day to open in History (tapped on Today's week strip). */
+    var requestDay by mutableStateOf<java.time.LocalDate?>(null)
+    fun offerUndo(text: String, action: () -> Unit) { undo = UndoMsg(text, action) }
     /** Text shared into the app from Google Maps (Share → Attendance Tracker). */
     var sharedLink by mutableStateOf<String?>(null)
     /** Ask the app to switch to a bottom tab (0 Today, 1 History, 2 Setup, 3 Insights, 4 Salary). */

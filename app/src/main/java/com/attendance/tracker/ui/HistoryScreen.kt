@@ -1,5 +1,6 @@
 package com.attendance.tracker.ui
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.aspectRatio
@@ -83,10 +84,15 @@ fun HistoryScreen() {
         return Triple(d, AttendanceController.summary(d), AttendanceController.db.events(from, to).filter { it.type != EventType.STATUS })
     }
     var filter by rememberSaveable { mutableStateOf("All") }
-    val days = rememberInBackground(st.today, st.status, calendarMode, filter) {
+    var query by rememberSaveable { mutableStateOf("") }
+    // Opened from a day dot on Today: jump to that day in the calendar.
+    LaunchedEffect(UiChrome.requestDay) {
+        UiChrome.requestDay?.let { d -> calendarMode = true; month = YearMonth.from(d); selected = d; UiChrome.requestDay = null }
+    }
+    val days = rememberInBackground(st.today, st.status, calendarMode, filter, query) {
         if (calendarMode) emptyList()
         else {
-            val range = if (filter == "All") 14L else 92L
+            val range = if (filter == "All" && query.isBlank()) 14L else 92L
             val sched = AttendanceController.settings.settings.value.schedule
             (0L until range).map { LocalDate.now().minusDays(it) }.map { dayData(it) }.filter { (d, sum, ev) ->
                 val punches = ev.filter { it.type == EventType.CHECK_IN || it.type == EventType.CHECK_OUT }
@@ -102,6 +108,11 @@ fun HistoryScreen() {
                     "Leave" -> mark != null && (mark.fullDayOff || mark == com.attendance.tracker.core.DayMark.HALF_DAY)
                     else -> ev.isNotEmpty() || sum.secondsByStatus.isNotEmpty()
                 }
+            }.filter { (d, _, ev) ->
+                val q = query.trim()
+                q.isBlank() || ev.any { it.detail.contains(q, ignoreCase = true) || it.type.label.contains(q, ignoreCase = true) } ||
+                    AttendanceController.dayMark(d)?.label?.contains(q, ignoreCase = true) == true ||
+                    d.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM yyyy")).contains(q, ignoreCase = true)
             }
         }
     } ?: emptyList()
@@ -203,6 +214,16 @@ fun HistoryScreen() {
             if (report != null) item { MonthSummary(report, onPdf = { ReportExporter.sharePdf(ctx, report) }, onCsv = { ReportExporter.shareCsv(ctx, report) }, onImage = { runCatching { ReportExporter.shareMonthCard(ctx, report) } }) }
         } else {
             item {
+                androidx.compose.material3.OutlinedTextField(
+                    query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(26.dp),
+                    placeholder = { Text("Search notes, reasons, days\u2026") },
+                    trailingIcon = if (query.isNotEmpty()) ({
+                        Text("\u2715", Modifier.clip(CircleShape).pressScale { query = "" }.padding(10.dp), color = c.textSecondary)
+                    }) else null,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            item {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("All", "Short", "Permission", "Manual", "Absent", "Leave").forEach { f ->
                         val sel = f == filter
@@ -211,7 +232,7 @@ fun HistoryScreen() {
                             color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                if (filter != "All") Text("${days.size} day${if (days.size == 1) "" else "s"} in the last 3 months",
+                if (filter != "All" || query.isNotBlank()) Text("${days.size} day${if (days.size == 1) "" else "s"} in the last 3 months",
                     Modifier.padding(start = 4.dp, top = 6.dp), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
             if (days.isEmpty()) item {

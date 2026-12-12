@@ -1,5 +1,6 @@
 package com.attendance.tracker.ui
 
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -345,6 +346,34 @@ fun PageHero(
                         Text(v, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Bottom sheet used for quick edits (permission, day mark, …): title, content, then Cancel / Save within thumb reach.
+ * Replaces the centred pop-up dialogs so every edit feels like the punch sheet.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun SheetFrame(title: String, onDismiss: () -> Unit, confirm: String = "Save", onConfirm: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val c = Soft.colors
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = c.card,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+            content()
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SoftGhostButton("Cancel", onDismiss, Modifier.weight(1f))
+                SoftButton(confirm, onConfirm, Modifier.weight(1f))
             }
         }
     }

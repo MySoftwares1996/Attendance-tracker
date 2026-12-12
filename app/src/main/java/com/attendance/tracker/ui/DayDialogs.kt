@@ -49,45 +49,41 @@ private val dayTitle = DateTimeFormatter.ofPattern("EEEE, d MMMM")
 @Composable
 fun DayMarkDialog(day: LocalDate, onDismiss: () -> Unit) {
     val c = Soft.colors
-    var selected by remember { mutableStateOf(AttendanceController.dayMark(day)) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(day.format(dayTitle)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Mark this day as", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (listOf<DayMark?>(null) + DayMark.entries).forEach { m ->
-                        val sel = m == selected
-                        Text(
-                            m?.label ?: "Working day",
-                            Modifier.clip(Soft.pillShape)
-                                .background(if (sel) c.accent else c.cardMuted)
-                                .pressScale { selected = m }
-                                .padding(horizontal = 14.dp, vertical = 9.dp),
-                            color = if (sel) Color.White else c.textPrimary,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
+    val before = remember { AttendanceController.dayMark(day) }
+    var selected by remember { mutableStateOf(before) }
+    SheetFrame(day.format(dayTitle), onDismiss, onConfirm = {
+        AttendanceController.setDayMark(day, selected)
+        if (selected != before) UiChrome.offerUndo("${selected?.label ?: "Working day"} saved for ${day.format(DateTimeFormatter.ofPattern("d MMM"))}") {
+            AttendanceController.setDayMark(day, before)
+        }
+        onDismiss()
+    }) {
+        Text("Mark this day as", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            (listOf<DayMark?>(null) + DayMark.entries).forEach { m ->
+                val sel = m == selected
                 Text(
-                    when (selected) {
-                        null -> "Normal day: late arrival and short hours are tracked."
-                        DayMark.HALF_DAY -> "Half day: your hours to work are halved."
-                        DayMark.PRESENT -> "Present: counted as a full day worked, even with no punches (e.g. before you used this app)."
-                        DayMark.ABSENT -> "Absent: counted as absent (loss of pay), even if punches were recorded."
-                        else -> "Not counted as late or absent, and left out of your average hours."
-                    },
-                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+                    m?.label ?: "Working day",
+                    Modifier.clip(Soft.pillShape)
+                        .background(if (sel) c.accent else c.cardMuted)
+                        .pressScale { selected = m }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    color = if (sel) Color.White else c.textPrimary,
+                    style = MaterialTheme.typography.labelLarge,
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { AttendanceController.setDayMark(day, selected); onDismiss() }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        shape = RoundedCornerShape(28.dp), containerColor = c.card,
-    )
+        }
+        Text(
+            when (selected) {
+                null -> "Normal day: late arrival and short hours are tracked."
+                DayMark.HALF_DAY -> "Half day: your hours to work are halved."
+                DayMark.PRESENT -> "Present: counted as a full day worked, even with no punches (e.g. before you used this app)."
+                DayMark.ABSENT -> "Absent: counted as absent (loss of pay), even if punches were recorded."
+                else -> "Not counted as late or absent, and left out of your average hours."
+            },
+            style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+        )
+    }
 }
 
 private fun hm(min: Int): String = when {
@@ -111,69 +107,65 @@ fun PermissionDialog(day: LocalDate, onDismiss: () -> Unit) {
     val left = (allowance - usedElsewhere).coerceAtLeast(0)
     var minutes by remember { mutableIntStateOf(AttendanceController.permissionMin(day)) }
     if (minutes > left) minutes = left
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Permission · " + if (day == LocalDate.now()) "today" else day.format(DateTimeFormatter.ofPattern("d MMM"))) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Counts as worked time and brings your logout earlier by the same amount.",
-                    style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0, 30, 60, 90, 120, 180, 240).filter { it == 0 || it <= left || it == minutes }.forEach { m ->
-                        val sel = m == minutes
-                        Text(
-                            if (m == 0) "None" else hm(m),
-                            Modifier.clip(Soft.pillShape).background(if (sel) c.accent else c.cardMuted)
-                                .pressScale { minutes = m }.padding(horizontal = 14.dp, vertical = 9.dp),
-                            color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-                // Exact minutes: type them, or nudge by 5.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MiniAction("\u2212 5") { minutes = (minutes - 5).coerceAtLeast(0) }
-                    OutlinedTextField(
-                        value = if (minutes == 0) "" else minutes.toString(),
-                        onValueChange = { v -> minutes = (v.filter { it.isDigit() }.take(3).toIntOrNull() ?: 0).coerceAtMost(left) },
-                        modifier = Modifier.weight(1f), singleLine = true, label = { Text("Exact minutes") },
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                        textStyle = MaterialTheme.typography.titleSmall.copy(textAlign = TextAlign.Center),
-                    )
-                    MiniAction("+ 5") { minutes = (minutes + 5).coerceAtMost(left) }
-                }
-                Column(Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.accentSoft).padding(14.dp)) {
-                    Text("This month: ${hm(usedElsewhere + minutes)} used of ${hm(allowance)} · ${hm((left - minutes).coerceAtLeast(0))} left",
-                        style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-                    if (minutes > 0 && left - minutes <= 0) Text("\u26A0 This uses the last of your permission for this month.",
-                        style = MaterialTheme.typography.bodySmall, color = c.danger)
-                    val hist = rememberInBackground(day) { AttendanceController.permissionHistory(java.time.YearMonth.from(day)) +
-                        AttendanceController.permissionHistory(java.time.YearMonth.from(day).minusMonths(1)) } ?: emptyList()
-                    if (hist.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text("History", style = MaterialTheme.typography.labelMedium, color = c.accent)
-                        hist.take(8).forEach { (d, m) ->
-                            Text("${d.format(DateTimeFormatter.ofPattern("EEE d MMM"))} \u00b7 ${hm(m)}", style = MaterialTheme.typography.bodySmall, color = c.textPrimary)
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Monthly allowance", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = c.accent)
-                        MiniAction("−") { allowance = (allowance - 15).coerceAtLeast(0) }
-                        Text(hm(allowance), Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                        MiniAction("+") { allowance = (allowance + 15).coerceAtMost(24 * 60) }
-                    }
+    val minutesBefore = remember { minutes }
+    val allowanceBefore = remember { allowance }
+    SheetFrame("Permission \u00b7 " + if (day == LocalDate.now()) "today" else day.format(DateTimeFormatter.ofPattern("d MMM")), onDismiss, onConfirm = {
+        settings.permissionMonthMin = allowance
+        AttendanceController.setPermission(day, minutes)
+        if (minutes != minutesBefore) UiChrome.offerUndo(if (minutes == 0) "Permission removed" else "Permission ${hm(minutes)} saved") {
+            settings.permissionMonthMin = allowanceBefore
+            AttendanceController.setPermission(day, minutesBefore)
+        }
+        onDismiss()
+    }) {
+        Text("Counts as worked time and brings your logout earlier by the same amount.",
+            style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0, 30, 60, 90, 120, 180, 240).filter { it == 0 || it <= left || it == minutes }.forEach { m ->
+                val sel = m == minutes
+                Text(
+                    if (m == 0) "None" else hm(m),
+                    Modifier.clip(Soft.pillShape).background(if (sel) c.accent else c.cardMuted)
+                        .pressScale { minutes = m }.padding(horizontal = 14.dp, vertical = 9.dp),
+                    color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+        // Exact minutes: type them, or nudge by 5.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MiniAction("\u2212 5") { minutes = (minutes - 5).coerceAtLeast(0) }
+            OutlinedTextField(
+                value = if (minutes == 0) "" else minutes.toString(),
+                onValueChange = { v -> minutes = (v.filter { it.isDigit() }.take(3).toIntOrNull() ?: 0).coerceAtMost(left) },
+                modifier = Modifier.weight(1f), singleLine = true, label = { Text("Exact minutes") },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                textStyle = MaterialTheme.typography.titleSmall.copy(textAlign = TextAlign.Center),
+            )
+            MiniAction("+ 5") { minutes = (minutes + 5).coerceAtMost(left) }
+        }
+        Column(Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.accentSoft).padding(14.dp)) {
+            Text("This month: ${hm(usedElsewhere + minutes)} used of ${hm(allowance)} · ${hm((left - minutes).coerceAtLeast(0))} left",
+                style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+            if (minutes > 0 && left - minutes <= 0) Text("\u26A0 This uses the last of your permission for this month.",
+                style = MaterialTheme.typography.bodySmall, color = c.danger)
+            val hist = rememberInBackground(day) { AttendanceController.permissionHistory(java.time.YearMonth.from(day)) +
+                AttendanceController.permissionHistory(java.time.YearMonth.from(day).minusMonths(1)) } ?: emptyList()
+            if (hist.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("History", style = MaterialTheme.typography.labelMedium, color = c.accent)
+                hist.take(8).forEach { (d, m) ->
+                    Text("${d.format(DateTimeFormatter.ofPattern("EEE d MMM"))} \u00b7 ${hm(m)}", style = MaterialTheme.typography.bodySmall, color = c.textPrimary)
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                settings.permissionMonthMin = allowance
-                AttendanceController.setPermission(day, minutes); onDismiss()
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        shape = RoundedCornerShape(28.dp), containerColor = c.card,
-    )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Monthly allowance", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = c.accent)
+                MiniAction("−") { allowance = (allowance - 15).coerceAtLeast(0) }
+                Text(hm(allowance), Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                MiniAction("+") { allowance = (allowance + 15).coerceAtMost(24 * 60) }
+            }
+        }
+    }
 }
 
 /**
@@ -192,50 +184,39 @@ fun MarkPastDaysDialog(initialFrom: LocalDate, onDismiss: () -> Unit) {
         android.app.DatePickerDialog(ctx, { _, y, m, dd -> set(LocalDate.of(y, m + 1, dd)) }, d.year, d.monthValue - 1, d.dayOfMonth)
             .apply { datePicker.maxDate = System.currentTimeMillis() - 86_400_000L }.show()
     val fmt = DateTimeFormatter.ofPattern("EEE, d MMM yyyy")
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Mark past days") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("For days before you used the app. Only working days with no punches and no mark are changed; holidays and weekends are skipped.",
-                    style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf("From" to from, "To" to to).forEach { (label, d) ->
-                        Column(
-                            Modifier.weight(1f).clip(Soft.tileShape).background(c.accentSoft)
-                                .pressScale { if (label == "From") pick(from) { from = it } else pick(to) { to = it } }.padding(12.dp),
-                        ) {
-                            Text(label, style = MaterialTheme.typography.labelMedium, color = c.accent)
-                            Text(d.format(fmt), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
-                        }
-                    }
+    SheetFrame("Mark past days", onDismiss, confirm = "Mark", onConfirm = {
+            if (to.isBefore(from)) { Toast.makeText(ctx, "“To” is before “From”", Toast.LENGTH_SHORT).show(); return@SheetFrame }
+            val n = AttendanceController.markEmptyDays(from, to, if (present) DayMark.PRESENT else DayMark.ABSENT)
+            Toast.makeText(ctx, "$n day${if (n == 1) "" else "s"} marked ${if (present) "Present" else "Absent"}", Toast.LENGTH_SHORT).show()
+            onDismiss()
+    }) {
+        Text("For days before you used the app. Only working days with no punches and no mark are changed; holidays and weekends are skipped.",
+            style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf("From" to from, "To" to to).forEach { (label, d) ->
+                Column(
+                    Modifier.weight(1f).clip(Soft.tileShape).background(c.accentSoft)
+                        .pressScale { if (label == "From") pick(from) { from = it } else pick(to) { to = it } }.padding(12.dp),
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = c.accent)
+                    Text(d.format(fmt), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
                 }
-                Row(Modifier.fillMaxWidth().height(48.dp).clip(Soft.pillShape).background(c.cardMuted).padding(4.dp)) {
-                    listOf(true to "Present", false to "Absent").forEach { (v, label) ->
-                        val sel = v == present
-                        Box(
-                            Modifier.weight(1f).fillMaxWidth().height(40.dp).clip(Soft.pillShape)
-                                .background(if (sel) (if (v) c.success else c.danger) else c.cardMuted)
-                                .pressScale { present = v },
-                            contentAlignment = Alignment.Center,
-                        ) { Text(label, color = if (sel) Color.White else c.textSecondary, style = MaterialTheme.typography.labelLarge) }
-                    }
-                }
-                Text("Tip: mark all as Present, then tap single days in the calendar to change them to Absent or Leave.",
-                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (to.isBefore(from)) { Toast.makeText(ctx, "“To” is before “From”", Toast.LENGTH_SHORT).show(); return@TextButton }
-                val n = AttendanceController.markEmptyDays(from, to, if (present) DayMark.PRESENT else DayMark.ABSENT)
-                Toast.makeText(ctx, "$n day${if (n == 1) "" else "s"} marked ${if (present) "Present" else "Absent"}", Toast.LENGTH_SHORT).show()
-                onDismiss()
-            }) { Text("Mark") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        shape = RoundedCornerShape(28.dp), containerColor = c.card,
-    )
+        }
+        Row(Modifier.fillMaxWidth().height(48.dp).clip(Soft.pillShape).background(c.cardMuted).padding(4.dp)) {
+            listOf(true to "Present", false to "Absent").forEach { (v, label) ->
+                val sel = v == present
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().height(40.dp).clip(Soft.pillShape)
+                        .background(if (sel) (if (v) c.success else c.danger) else c.cardMuted)
+                        .pressScale { present = v },
+                    contentAlignment = Alignment.Center,
+                ) { Text(label, color = if (sel) Color.White else c.textSecondary, style = MaterialTheme.typography.labelLarge) }
+            }
+        }
+        Text("Tip: mark all as Present, then tap single days in the calendar to change them to Absent or Leave.",
+            style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+    }
 }
 
 /** Add an IN / OUT the phone missed, with a reason. Saved as a clearly labelled manual punch. */
@@ -248,78 +229,67 @@ fun ManualPunchDialog(initialDay: LocalDate, initialIn: Boolean = true, onDismis
     val nowT = LocalDateTime.now()
     var minutes by remember { mutableIntStateOf(if (day == nowT.toLocalDate()) nowT.hour * 60 + nowT.minute else 9 * 60) }
     var reason by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add missed punch") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // Date: tap to pick any past day (not the future)
-                Column(
-                    Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.accentSoft)
-                        .pressScale {
-                            android.app.DatePickerDialog(ctx, { _, y, m, d -> day = LocalDate.of(y, m + 1, d) },
-                                day.year, day.monthValue - 1, day.dayOfMonth).apply {
-                                datePicker.maxDate = System.currentTimeMillis()
-                            }.show()
-                        }
-                        .padding(16.dp),
-                ) {
-                    Text("Date", style = MaterialTheme.typography.labelMedium, color = c.accent)
-                    Text(if (day == LocalDate.now()) "Today \u00b7 " + day.format(dayTitle) else day.format(dayTitle),
-                        style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                }
-                Row(Modifier.fillMaxWidth().height(48.dp).clip(Soft.pillShape).background(c.cardMuted).padding(4.dp)) {
-                    listOf(true to "IN", false to "OUT").forEach { (v, label) ->
-                        val sel = v == isIn
-                        Box(
-                            Modifier.weight(1f).fillMaxWidth().height(40.dp).clip(Soft.pillShape)
-                                .background(if (sel) (if (v) c.success else c.danger) else c.cardMuted)
-                                .pressScale { isIn = v },
-                            contentAlignment = Alignment.Center,
-                        ) { Text(label, color = if (sel) Color.White else c.textSecondary, style = MaterialTheme.typography.labelLarge) }
-                    }
-                }
-                Column(
-                    Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.accentSoft)
-                        .pressScale {
-                            TimePickerDialog(ctx, { _, h, m -> minutes = h * 60 + m }, minutes / 60, minutes % 60, false).show()
-                        }
-                        .padding(16.dp),
-                ) {
-                    Text("Time", style = MaterialTheme.typography.labelMedium, color = c.accent)
-                    Text(
-                        "%d:%02d %s".format(if ((minutes / 60) % 12 == 0) 12 else (minutes / 60) % 12, minutes % 60, if (minutes < 720) "AM" else "PM"),
-                        style = MaterialTheme.typography.headlineSmall, color = c.textPrimary,
-                    )
-                }
-                OutlinedTextField(
-                    value = reason, onValueChange = { reason = it },
-                    label = { Text("Reason (required)") },
-                    placeholder = { Text("e.g. Phone battery died") },
-                    shape = RoundedCornerShape(18.dp), singleLine = false, maxLines = 3,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = c.accent, unfocusedBorderColor = Color.Transparent,
-                        focusedContainerColor = c.card, unfocusedContainerColor = c.cardMuted, cursorColor = c.accent,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text("Saved as “Manual” so it's never confused with automatic punches.",
-                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary, textAlign = TextAlign.Start)
+    SheetFrame("Add missed punch", onDismiss, confirm = "Add", onConfirm = {
+            val at = day.atStartOfDay(ZoneId.systemDefault()).plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
+            when {
+                reason.isBlank() -> Toast.makeText(ctx, "Please add a reason", Toast.LENGTH_SHORT).show()
+                at > System.currentTimeMillis() -> Toast.makeText(ctx, "That time is in the future", Toast.LENGTH_SHORT).show()
+                else -> { AttendanceController.addManualPunch(isIn, at, reason); onDismiss() }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val at = day.atStartOfDay(ZoneId.systemDefault()).plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
-                when {
-                    reason.isBlank() -> Toast.makeText(ctx, "Please add a reason", Toast.LENGTH_SHORT).show()
-                    at > System.currentTimeMillis() -> Toast.makeText(ctx, "That time is in the future", Toast.LENGTH_SHORT).show()
-                    else -> { AttendanceController.addManualPunch(isIn, at, reason); onDismiss() }
+    }) {
+        // Date: tap to pick any past day (not the future)
+        Column(
+            Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.accentSoft)
+                .pressScale {
+                    android.app.DatePickerDialog(ctx, { _, y, m, d -> day = LocalDate.of(y, m + 1, d) },
+                        day.year, day.monthValue - 1, day.dayOfMonth).apply {
+                        datePicker.maxDate = System.currentTimeMillis()
+                    }.show()
                 }
-            }) { Text("Add") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        shape = RoundedCornerShape(28.dp), containerColor = c.card,
-    )
+                .padding(16.dp),
+        ) {
+            Text("Date", style = MaterialTheme.typography.labelMedium, color = c.accent)
+            Text(if (day == LocalDate.now()) "Today \u00b7 " + day.format(dayTitle) else day.format(dayTitle),
+                style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+        }
+        Row(Modifier.fillMaxWidth().height(48.dp).clip(Soft.pillShape).background(c.cardMuted).padding(4.dp)) {
+            listOf(true to "IN", false to "OUT").forEach { (v, label) ->
+                val sel = v == isIn
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().height(40.dp).clip(Soft.pillShape)
+                        .background(if (sel) (if (v) c.success else c.danger) else c.cardMuted)
+                        .pressScale { isIn = v },
+                    contentAlignment = Alignment.Center,
+                ) { Text(label, color = if (sel) Color.White else c.textSecondary, style = MaterialTheme.typography.labelLarge) }
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.accentSoft)
+                .pressScale {
+                    TimePickerDialog(ctx, { _, h, m -> minutes = h * 60 + m }, minutes / 60, minutes % 60, false).show()
+                }
+                .padding(16.dp),
+        ) {
+            Text("Time", style = MaterialTheme.typography.labelMedium, color = c.accent)
+            Text(
+                "%d:%02d %s".format(if ((minutes / 60) % 12 == 0) 12 else (minutes / 60) % 12, minutes % 60, if (minutes < 720) "AM" else "PM"),
+                style = MaterialTheme.typography.headlineSmall, color = c.textPrimary,
+            )
+        }
+        OutlinedTextField(
+            value = reason, onValueChange = { reason = it },
+            label = { Text("Reason (required)") },
+            placeholder = { Text("e.g. Phone battery died") },
+            shape = RoundedCornerShape(18.dp), singleLine = false, maxLines = 3,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = c.accent, unfocusedBorderColor = Color.Transparent,
+                focusedContainerColor = c.card, unfocusedContainerColor = c.cardMuted, cursorColor = c.accent,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text("Saved as “Manual” so it's never confused with automatic punches.",
+            style = MaterialTheme.typography.bodySmall, color = c.textSecondary, textAlign = TextAlign.Start)
+    }
 }
 
 @Composable
@@ -343,35 +313,24 @@ fun EditPunchDialog(e: com.attendance.tracker.data.AttendanceEvent, onDismiss: (
     var minutes by remember { mutableIntStateOf(t0.hour * 60 + t0.minute) }
     var reason by remember { mutableStateOf("") }
     fun clk(m: Int) = "%d:%02d %s".format(if ((m / 60) % 12 == 0) 12 else (m / 60) % 12, m % 60, if (m < 720) "AM" else "PM")
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Change ${if (e.type == com.attendance.tracker.data.EventType.CHECK_IN) "IN" else "OUT"} time") },
-        text = {
-            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Recorded at ${clk(t0.hour * 60 + t0.minute)} on ${day.format(dayTitle)}.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-                Column(Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.accentSoft)
-                    .pressScale { TimePickerDialog(ctx, { _, h, m -> minutes = h * 60 + m }, minutes / 60, minutes % 60, false).show() }.padding(16.dp)) {
-                    Text("Correct time", style = MaterialTheme.typography.labelMedium, color = c.accent)
-                    Text(clk(minutes), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
-                }
-                OutlinedTextField(reason, { reason = it }, label = { Text("Reason (optional)") }, modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp), maxLines = 2)
-                Text("Pick the correct time and tap Save. The original time is kept in the record as \u201cEdited from \u2026\u201d.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                OutingSection(e)
+    SheetFrame("Change ${if (e.type == com.attendance.tracker.data.EventType.CHECK_IN) "IN" else "OUT"} time", onDismiss, confirm = "Save", onConfirm = {
+            val at = day.atStartOfDay(zone).plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
+            when {
+                at > System.currentTimeMillis() -> Toast.makeText(ctx, "That time is in the future", Toast.LENGTH_SHORT).show()
+                else -> { AttendanceController.editPunch(e, at, reason); Toast.makeText(ctx, "Time changed", Toast.LENGTH_SHORT).show(); onDismiss() }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val at = day.atStartOfDay(zone).plusMinutes(minutes.toLong()).toInstant().toEpochMilli()
-                when {
-                    at > System.currentTimeMillis() -> Toast.makeText(ctx, "That time is in the future", Toast.LENGTH_SHORT).show()
-                    else -> { AttendanceController.editPunch(e, at, reason); Toast.makeText(ctx, "Time changed", Toast.LENGTH_SHORT).show(); onDismiss() }
-                }
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-        shape = RoundedCornerShape(28.dp), containerColor = c.card,
-    )
+    }) {
+        Text("Recorded at ${clk(t0.hour * 60 + t0.minute)} on ${day.format(dayTitle)}.", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
+        Column(Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.accentSoft)
+            .pressScale { TimePickerDialog(ctx, { _, h, m -> minutes = h * 60 + m }, minutes / 60, minutes % 60, false).show() }.padding(16.dp)) {
+            Text("Correct time", style = MaterialTheme.typography.labelMedium, color = c.accent)
+            Text(clk(minutes), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+        }
+        OutlinedTextField(reason, { reason = it }, label = { Text("Reason (optional)") }, modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp), maxLines = 2)
+        Text("Pick the correct time and tap Save. The original time is kept in the record as \u201cEdited from \u2026\u201d.", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        OutingSection(e)
+    }
 }
 
 /** "This outing": Lunch / personal (the default) or On duty. Picking On duty shows the reasons straight away. Shown for OUT punches. */
@@ -410,7 +369,10 @@ fun OutingSection(e: com.attendance.tracker.data.AttendanceEvent) {
             Text(r, Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.cardMuted).pressScale {
                 val ok = AttendanceController.markOutingOnDuty(e, r)
                 Toast.makeText(ctx, if (ok) "Marked On duty \u00b7 $r" else "Couldn't mark this outing", Toast.LENGTH_SHORT).show()
-                if (ok) { onDuty = true; picking = false }
+                if (ok) {
+                    onDuty = true; picking = false
+                    UiChrome.offerUndo("Marked On duty \u00b7 $r") { AttendanceController.markOutingPersonal(e) }
+                }
             }.padding(12.dp), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
         }
     }
