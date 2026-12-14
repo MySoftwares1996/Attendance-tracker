@@ -193,8 +193,8 @@ private fun MainContent() {
     // Back from any other tab goes to Today first (like WhatsApp), then leaves the app.
     androidx.activity.compose.BackHandler(enabled = tab != 0 && !UiChrome.fullScreen) { tab = 0 }
     Box(
-        Modifier.fillMaxSize().background(Soft.colors.background).pointerInput(UiChrome.fullScreen, tab) {
-            if (UiChrome.fullScreen) return@pointerInput
+        Modifier.fillMaxSize().background(Soft.colors.background).pointerInput(UiChrome.fullScreen, UiChrome.swipeLocked, tab) {
+            if (UiChrome.fullScreen || UiChrome.swipeLocked) return@pointerInput
             var total = 0f
             detectHorizontalDragGestures(
                 onDragStart = { total = 0f },
@@ -251,6 +251,8 @@ object UiChrome {
     var fullScreen by mutableStateOf(false)
     /** A "Saved · Undo" bar shown above the bottom tabs for a few seconds. */
     class UndoMsg(val text: String, val action: () -> Unit, val id: Long = System.nanoTime())
+    /** True while a screen holds unsaved work or an inner page (salary editor, a settings page): swiping tabs would lose it. */
+    var swipeLocked by mutableStateOf(false)
     var undo by mutableStateOf<UndoMsg?>(null)
     /** A day to open in History (tapped on Today's week strip). */
     var requestDay by mutableStateOf<java.time.LocalDate?>(null)

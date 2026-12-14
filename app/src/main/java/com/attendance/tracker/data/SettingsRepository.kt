@@ -157,6 +157,9 @@ class SettingsRepository(context: Context) {
     var remindHoursDone: Boolean get() = flag("remindDone"); set(v) = setFlag("remindDone", v)
     var remindLunchOver: Boolean get() = flag("remindLunch"); set(v) = setFlag("remindLunch", v)
 
+    /** True when [key] was already used by [firstTime] (does not mark it). */
+    fun seen(key: String): Boolean = prefs.getBoolean("once_$key", false)
+
     /** Returns true the first time [key] is seen (used for once-a-day reminders). */
     fun firstTime(key: String): Boolean {
         if (prefs.getBoolean("once_$key", false)) return false

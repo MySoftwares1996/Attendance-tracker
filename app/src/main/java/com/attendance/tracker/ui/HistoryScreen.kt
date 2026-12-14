@@ -89,10 +89,13 @@ fun HistoryScreen() {
     LaunchedEffect(UiChrome.requestDay) {
         UiChrome.requestDay?.let { d -> calendarMode = true; month = YearMonth.from(d); selected = d; UiChrome.requestDay = null }
     }
-    val days = rememberInBackground(st.today, st.status, calendarMode, filter, query) {
+    // Search runs over 3 months of days: wait for a pause in typing instead of rebuilding on every key.
+    var searchTerm by remember { mutableStateOf(query) }
+    LaunchedEffect(query) { kotlinx.coroutines.delay(300); searchTerm = query }
+    val days = rememberInBackground(st.today, st.status, calendarMode, filter, searchTerm) {
         if (calendarMode) emptyList()
         else {
-            val range = if (filter == "All" && query.isBlank()) 14L else 92L
+            val range = if (filter == "All" && searchTerm.isBlank()) 14L else 92L
             val sched = AttendanceController.settings.settings.value.schedule
             (0L until range).map { LocalDate.now().minusDays(it) }.map { dayData(it) }.filter { (d, sum, ev) ->
                 val punches = ev.filter { it.type == EventType.CHECK_IN || it.type == EventType.CHECK_OUT }
@@ -109,7 +112,7 @@ fun HistoryScreen() {
                     else -> ev.isNotEmpty() || sum.secondsByStatus.isNotEmpty()
                 }
             }.filter { (d, _, ev) ->
-                val q = query.trim()
+                val q = searchTerm.trim()
                 q.isBlank() || ev.any { it.detail.contains(q, ignoreCase = true) || it.type.label.contains(q, ignoreCase = true) } ||
                     AttendanceController.dayMark(d)?.label?.contains(q, ignoreCase = true) == true ||
                     d.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM yyyy")).contains(q, ignoreCase = true)

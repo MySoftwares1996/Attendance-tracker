@@ -750,13 +750,17 @@ object AttendanceController {
         // Pay check, a few days into the month: once the salary has probably arrived, ask for the credited amount.
         if (now.dayOfMonth in 3..10 && minOfDay >= com.attendance.tracker.core.Rules.MONTHLY_SUMMARY_FROM_MIN && settings.remindMonthly) {
             val prev = java.time.YearMonth.from(now).minusMonths(1)
-            if (settings.creditedPay[prev.toString()] == null && settings.salaryRulesFor(prev).monthlyGross > 0 && settings.firstTime("paycheck_$prev")) {
-                runCatching {
-                    com.attendance.tracker.report.MonthReports.build(prev).payslip()?.let { p ->
-                        notify(4209, "Salary for ${prev.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())} arrived?",
-                            "Estimate \u20B9${"%,.0f".format(p.net)}. Open Salary and enter the amount credited to check the difference.", private = true)
+            if (settings.creditedPay[prev.toString()] == null && settings.salaryRulesFor(prev).monthlyGross > 0 && !settings.seen("paycheck_$prev")) {
+                // The report is heavy: build it off the caller's thread, and only mark the reminder as sent once it really was.
+                Thread {
+                    runCatching {
+                        com.attendance.tracker.report.MonthReports.build(prev).payslip()?.let { p ->
+                            if (settings.firstTime("paycheck_$prev"))
+                                notify(4209, "Salary for ${prev.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())} arrived?",
+                                    "Estimate \u20B9${"%,.0f".format(p.net)}. Open Salary and enter the amount credited to check the difference.", private = true)
+                        }
                     }
-                }
+                }.apply { isDaemon = true; name = "pay-check"; start() }
             }
         }
         // Missed-OUT safety net: yesterday ended with an IN and no OUT.

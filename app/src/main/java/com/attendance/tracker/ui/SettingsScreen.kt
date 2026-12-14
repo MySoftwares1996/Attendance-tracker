@@ -146,6 +146,8 @@ fun SettingsScreen() {
 
     val inWizard = wizardStep >= 0
     val shown = if (inWizard) WIZARD[wizardStep] else page
+    val inner = inWizard || page != Page.SUMMARY
+    androidx.compose.runtime.DisposableEffect(inner) { UiChrome.swipeLocked = inner; onDispose { UiChrome.swipeLocked = false } }
     BackHandler(enabled = (inWizard && wizardStep > 0) || (!inWizard && page != Page.SUMMARY)) {
         if (inWizard) { wizardStep-- } else { goBack() }
     }

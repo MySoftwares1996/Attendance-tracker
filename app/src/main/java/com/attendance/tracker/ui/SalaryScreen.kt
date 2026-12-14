@@ -106,6 +106,7 @@ fun SalaryScreen() {
         rules = draft; tick++; editing = false
         android.widget.Toast.makeText(ctx, "Saved \u00b7 applies from ${month.format(monthFmt)} onward", android.widget.Toast.LENGTH_LONG).show()
     }
+    androidx.compose.runtime.DisposableEffect(editing) { UiChrome.swipeLocked = editing; onDispose { UiChrome.swipeLocked = false } }
     androidx.activity.compose.BackHandler(enabled = editing) { if (dirty) confirmDiscard = true else editing = false }
     if (confirmDiscard) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmDiscard = false },
