@@ -149,3 +149,13 @@ fun AttendanceTheme(content: @Composable () -> Unit) {
         )
     }
 }
+
+/** Named hues for things that keep one colour everywhere (instead of repeating the literal on every screen). */
+object Hue {
+    /** On duty / overtime / claims. */
+    val Duty = Color(0xFF6A4FE8)
+    /** Leave, holidays, day marks. */
+    val Leave = Color(0xFF8E63E0)
+    /** Permission time. */
+    val Permission = Color(0xFF0E8C8C)
+}

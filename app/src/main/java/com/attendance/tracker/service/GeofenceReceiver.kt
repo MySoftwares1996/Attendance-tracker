@@ -26,6 +26,6 @@ class GeofenceReceiver : BroadcastReceiver() {
         // …and make sure the tracker is running in fast mode to confirm the crossing precisely.
         val fast = event.geofenceTransition == Geofence.GEOFENCE_TRANSITION_ENTER ||
             event.geofenceTransition == Geofence.GEOFENCE_TRANSITION_EXIT
-        runCatching { TrackingService.start(context, burst = fast) }
+        com.attendance.tracker.runLogged("TrackingService.start") { TrackingService.start(context, burst = fast) }
     }
 }

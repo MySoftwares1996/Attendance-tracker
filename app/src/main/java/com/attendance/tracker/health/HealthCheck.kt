@@ -177,6 +177,9 @@ object HealthCheck {
             sb.appendLine("${Instant.ofEpochMilli(it.timeMs).atZone(zone).toLocalDateTime()}  ${it.type}  ${it.detail}" +
                 (it.accuracyM?.let { a -> "  ±${a.toInt()}m" } ?: ""))
         }
+        val errs = com.attendance.tracker.ErrorLog.lines(ctx)
+        sb.appendLine().appendLine("Recent errors (${errs.size}):")
+        if (errs.isEmpty()) sb.appendLine("none") else errs.forEach { sb.appendLine(it) }
         val f = File(File(ctx.cacheDir, "reports").apply { mkdirs() }, "attendance-diagnostics.txt")
         f.writeText(sb.toString())
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)

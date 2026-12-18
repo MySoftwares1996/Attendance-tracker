@@ -265,7 +265,7 @@ private fun dayColors(state: DayState): Pair<Color, Color> {
         DayState.OK -> c.successSoft to c.success
         DayState.SHORT -> c.warningSoft to c.warning
         DayState.ABSENT -> c.dangerSoft to c.danger
-        DayState.LEAVE -> Color(0x268E63E0) to Color(0xFF8E63E0)
+        DayState.LEAVE -> Color(0x268E63E0) to Hue.Leave
         DayState.TODAY -> c.accent to Color.White
         DayState.OFF, DayState.FUTURE -> Color.Transparent to c.textSecondary
     }
@@ -356,7 +356,7 @@ private fun MonthCalendar(r: MonthReport, selected: LocalDate, picked: Set<Local
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Legend(c.success, "Full"); Legend(c.warning, "Short"); Legend(c.danger, "Absent"); Legend(Color(0xFF8E63E0), "Leave / holiday")
+            Legend(c.success, "Full"); Legend(c.warning, "Short"); Legend(c.danger, "Absent"); Legend(Hue.Leave, "Leave / holiday")
         }
     }
 }
@@ -414,7 +414,7 @@ private fun DayCard(day: LocalDate, sum: com.attendance.tracker.DaySummary, even
                 Text(if (day == LocalDate.now()) "Today" else day.format(dayFmt), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                 Text(day.format(dateFmt), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
-            if (mark != null) Pill(mark.label, Color(0xFF8E63E0), Color(0x1F8E63E0))
+            if (mark != null) Pill(mark.label, Hue.Leave, Color(0x1F8E63E0))
             else Pill("${fmtTime(sum.firstInMs)} → ${fmtTime(sum.lastOutMs)}", c.accent, c.accentSoft)
         }
         Spacer(Modifier.height(14.dp))
@@ -434,12 +434,12 @@ private fun DayCard(day: LocalDate, sum: com.attendance.tracker.DaySummary, even
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Legend(c.accent, "Net ${fmtDuration(net)} / ${fmtDuration(AttendanceController.netTargetSec(day))}")
-                if (overtime > 0) Legend(Color(0xFF6A4FE8), "Overtime ${fmtDuration(overtime)}")
+                if (overtime > 0) Legend(Hue.Duty, "Overtime ${fmtDuration(overtime)}")
             }
         }
         if (perm > 0) {
             Spacer(Modifier.height(6.dp))
-            Legend(Color(0xFF0E8C8C), "Permission ${fmtDuration(perm * 60L)} (counted as worked)")
+            Legend(Hue.Permission, "Permission ${fmtDuration(perm * 60L)} (counted as worked)")
         }
         AnimatedVisibility(expanded && !day.isAfter(LocalDate.now()), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Column(Modifier.padding(top = 16.dp)) {

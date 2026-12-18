@@ -19,7 +19,7 @@ class LocationUpdateReceiver : BroadcastReceiver() {
         Thread {
             try {
                 result.locations.forEach { AttendanceController.onLocation(it.toSample()) }
-                if (!TrackingService.running) runCatching { TrackingService.start(context) }
+                if (!TrackingService.running) com.attendance.tracker.runLogged("TrackingService.start") { TrackingService.start(context) }
             } finally {
                 pending.finish()
             }

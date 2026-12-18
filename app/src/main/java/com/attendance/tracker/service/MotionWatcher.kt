@@ -56,6 +56,6 @@ class MotionReceiver : BroadcastReceiver() {
         // Only near the office: inside it, or within ~500 m outside.
         val st = AttendanceController.state.value
         val near = st.presence == com.attendance.tracker.core.Presence.INSIDE || (st.edgeDistanceM ?: 9_999.0) < 500.0
-        if (near) runCatching { TrackingService.start(context, burst = true) }
+        if (near) com.attendance.tracker.runLogged("TrackingService.start") { TrackingService.start(context, burst = true) }
     }
 }

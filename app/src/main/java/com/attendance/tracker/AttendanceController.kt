@@ -151,8 +151,8 @@ object AttendanceController {
 
     /** Deletes all records AND the whole setup; the app starts from the setup wizard again. */
     fun resetEverything() {
-        runCatching { com.attendance.tracker.service.TrackingService.stop(app) }
-        runCatching { com.attendance.tracker.service.GeofenceManager.unregister(app) }
+        runLogged("TrackingService stop") { com.attendance.tracker.service.TrackingService.stop(app) }
+        runLogged("GeofenceManager unregister") { com.attendance.tracker.service.GeofenceManager.unregister(app) }
         clearRecords(keepToday = false)
         synchronized(this) {
             settings.wipe()
@@ -170,7 +170,7 @@ object AttendanceController {
         engine.reset(settings.presence)
         lastStatus = null
         _state.value = LiveState(presence = engine.presence, lunch = settings.lunch)
-        runCatching { com.attendance.tracker.service.GeofenceManager.register(app) }
+        runLogged("GeofenceManager register") { com.attendance.tracker.service.GeofenceManager.register(app) }
         refresh()
     }
 
@@ -550,7 +550,7 @@ object AttendanceController {
             val p = if (isIn) Presence.INSIDE else Presence.OUTSIDE
             engine.reset(p); settings.presence = p
             _state.value = _state.value.copy(presence = p)
-            runCatching { com.attendance.tracker.service.TrackingService.start(app, burst = true) }
+            runLogged("TrackingService start") { com.attendance.tracker.service.TrackingService.start(app, burst = true) }
         }
         refresh()
     }
@@ -742,10 +742,10 @@ object AttendanceController {
                     notify(4208, "Time for a short break \u2615", "${blocks * 2} hours at work without a break. Stretch, walk, drink some water.", snooze = true)
             }
         }
-        // Monthly summary on the 1st (from 9 AM) for last month.
-        if (now.dayOfMonth == 1 && minOfDay >= com.attendance.tracker.core.Rules.MONTHLY_SUMMARY_FROM_MIN && settings.remindMonthly) {
+        // Monthly summary from the 1st (9 AM) for last month; still sent up to the 5th if the phone was off or the app idle on the 1st.
+        if (now.dayOfMonth in 1..5 && minOfDay >= com.attendance.tracker.core.Rules.MONTHLY_SUMMARY_FROM_MIN && settings.remindMonthly) {
             val last = java.time.YearMonth.from(now).minusMonths(1)
-            if (settings.firstTime("monthly_$last")) runCatching { monthlySummary(last) }
+            if (!settings.seen("monthly_$last")) runLogged("monthly summary") { monthlySummary(last); settings.firstTime("monthly_$last") }
         }
         // Pay check, a few days into the month: once the salary has probably arrived, ask for the credited amount.
         if (now.dayOfMonth in 3..10 && minOfDay >= com.attendance.tracker.core.Rules.MONTHLY_SUMMARY_FROM_MIN && settings.remindMonthly) {
@@ -772,7 +772,7 @@ object AttendanceController {
         // Weekly report: Saturday evening (or Sunday if Saturday was missed).
         if ((now.dayOfWeek == java.time.DayOfWeek.SATURDAY && minOfDay >= settings.weeklyReportFromMin) || now.dayOfWeek == java.time.DayOfWeek.SUNDAY) {
             val wk = now.toLocalDate().with(java.time.DayOfWeek.MONDAY).toString()
-            if (settings.remindWeekly && settings.firstTime("weekly_$wk")) runCatching { weeklyReport(now.toLocalDate()) }
+            if (settings.remindWeekly && !settings.seen("weekly_$wk")) runLogged("weekly report") { weeklyReport(now.toLocalDate()); settings.firstTime("weekly_$wk") }
         }
         // Lunch reminder: in the office, no lunch yet by 2 PM (the hour comes off at 4 PM anyway).
         if (status == WorkStatus.IN_OFFICE && settings.remindLunchOver && plan.lunchTakenSec == 0L && !lunch.active &&
@@ -881,7 +881,7 @@ object AttendanceController {
         if (private) b.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(
             NotificationCompat.Builder(app, AttendanceApp.CHANNEL_REMINDERS).setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Attendance update").setContentText("Unlock to see details").build())
-        runCatching { nm.notify(id, b.build()); postGroupSummary(nm) }
+        runLogged("nm notify") { nm.notify(id, b.build()); postGroupSummary(nm) }
     }
 
     private const val LUNCH_ASK_ID = 4100
@@ -1122,7 +1122,7 @@ object AttendanceController {
         else if (left > 0) b.addAction(0, "Use ${fmtHm(left * 60L)} permission", action(EarlyLeaveReceiver.USE_PERMISSION, 81, left))
         b.addAction(0, "On duty", action(EarlyLeaveReceiver.ON_DUTY, 82))
         b.addAction(0, "OK", action(EarlyLeaveReceiver.DISMISS, 83))
-        runCatching { nm.notify(EARLY_LEAVE_ID, b.build()) }
+        runLogged("nm notify") { nm.notify(EARLY_LEAVE_ID, b.build()) }
         refresh()
         return true
     }
@@ -1289,7 +1289,7 @@ object AttendanceController {
         managerIntent(text)?.let {
             b.addAction(0, "Send to manager", PendingIntent.getActivity(app, 82, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         }
-        runCatching { nm.notify(4401, b.build()) }
+        runLogged("nm notify") { nm.notify(4401, b.build()) }
     }
 
     /** Average first-IN time (minutes after midnight) over the last 30 days, or null. */
@@ -1325,7 +1325,7 @@ object AttendanceController {
         }
         db.insertEvent(nowMs, EventType.LUNCH_START, "Lunch declared ($where)")
         // Going out for lunch: watch GPS closely so the walk out is caught at once.
-        if (engine.presence == Presence.INSIDE) runCatching { com.attendance.tracker.service.TrackingService.start(app, burst = true) }
+        if (engine.presence == Presence.INSIDE) runLogged("TrackingService start") { com.attendance.tracker.service.TrackingService.start(app, burst = true) }
         refresh(nowMs)
         return null
     }

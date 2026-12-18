@@ -186,7 +186,7 @@ fun SalaryScreen() {
 
             // Where it goes: one bar for the deductions, the biggest lines under it
             val ded = slip.deductions.filter { it.amount > 0 }
-            val palette = listOf(Color(0xFF5B6BFF), Color(0xFF9BA6FF), Color(0xFFF59F00), Color(0xFFE0455E), Color(0xFF12A87A), Color(0xFF8E63E0), Color(0xFF0E8C8C))
+            val palette = listOf(Color(0xFF5B6BFF), Color(0xFF9BA6FF), Color(0xFFF59F00), Color(0xFFE0455E), Color(0xFF12A87A), Hue.Leave, Hue.Permission)
             SoftCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Where it goes", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
@@ -361,7 +361,7 @@ private fun AttendanceBasis(r: MonthReport) {
         InfoLine("Half days", "${r.halfDays}")
         InfoLine("Leave days (paid)", "${r.leaveDays}")
         InfoLine("Holidays (paid)", "${r.holidayDays}")
-        InfoLine("Overtime", fmtDuration(r.overtimeSec), Color(0xFF6A4FE8))
+        InfoLine("Overtime", fmtDuration(r.overtimeSec), Hue.Duty)
     }
 }
 
@@ -672,7 +672,7 @@ private fun ClaimsCard(report: MonthReport, rules: SalaryRules) {
     val otAmt = ot.sumOf { it.second / 3600.0 * rules.overtimeRatePerHour }
     val trKm = travel.sumOf { it.third }
     SoftCard {
-        CardHeader(painterResource(R.drawable.ic_clock), "Claims", report.month.format(monthFmt), Color(0xFF6A4FE8), Color(0x1F6A4FE8))
+        CardHeader(painterResource(R.drawable.ic_clock), "Claims", report.month.format(monthFmt), Hue.Duty, Color(0x1F6A4FE8))
         Spacer(Modifier.height(8.dp))
         if (ot.isNotEmpty()) InfoLine("Overtime ${ot.size} day${if (ot.size == 1) "" else "s"} \u00b7 ${fmtDuration(ot.sumOf { it.second })}",
             if (rules.overtimeRatePerHour > 0) rs(otAmt) else "set OT rate")

@@ -93,7 +93,7 @@ fun YearCalendarDialog(year: Int, onDismiss: () -> Unit) {
         s == DayState.OK -> Color(0xFF12B886)
         s == DayState.SHORT -> Color(0xFFF59F00).copy(alpha = 0.6f)
         s == DayState.ABSENT -> Color(0xFFF0506E)
-        s == DayState.LEAVE -> Color(0xFF8E63E0)
+        s == DayState.LEAVE -> Hue.Leave
         else -> Color.Transparent
     }
     AlertDialog(
@@ -102,7 +102,7 @@ fun YearCalendarDialog(year: Int, onDismiss: () -> Unit) {
         text = {
             Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf("Worked" to Color(0xFF12B886), "Leave / holiday" to Color(0xFF8E63E0), "Absent" to Color(0xFFF0506E), "Half / short" to Color(0xFFF59F00))
+                    listOf("Worked" to Color(0xFF12B886), "Leave / holiday" to Hue.Leave, "Absent" to Color(0xFFF0506E), "Half / short" to Color(0xFFF59F00))
                         .forEach { (l, col) -> Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(8.dp).clip(CircleShape).background(col)); Spacer(Modifier.width(4.dp))
                             Text(l, style = MaterialTheme.typography.labelSmall, color = c.textSecondary) } }

@@ -359,7 +359,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
                     else "No permission left this month. Mark it On duty if it was official work.",
                 yes = if (use > 0) "Use ${fmtDuration(use * 60L)}" else "On duty",
                 no = if (use > 0) "On duty" else "Personal",
-                tint = Color(0xFF0E8C8C),
+                tint = Hue.Permission,
                 onYes = {
                     if (use > 0) {
                         AttendanceController.usePermissionForEarlyLeave(use)
@@ -389,8 +389,8 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
             else ActionTile("\uD83C\uDF74", "Lunch", c.warning) {
                 AttendanceController.startLunch()?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
             },
-            if (st.duty != null) ActionTile("\u2705", "End\nduty", Color(0xFF6A4FE8), true) { AttendanceController.endDuty() }
-            else ActionTile("\uD83D\uDCBC", "On duty", Color(0xFF6A4FE8)) { dutyOpen = true },
+            if (st.duty != null) ActionTile("\u2705", "End\nduty", Hue.Duty, true) { AttendanceController.endDuty() }
+            else ActionTile("\uD83D\uDCBC", "On duty", Hue.Duty) { dutyOpen = true },
             ActionTile("\u270E", "Missed\npunch", c.accent) { punchOpen = true },
             ActionTile("\u21AA", "Share\ntoday", c.success) {
                 runCatching { ctx.startActivity(AttendanceController.shareIntent(AttendanceController.summaryText(LocalDate.now()))) }
@@ -398,8 +398,8 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
         )
         val more = listOf(
             ActionTile("\u23F1", if (permToday > 0) "Permission\n${if (permToday % 60 == 0) "${permToday / 60}h" else "${permToday / 60}h ${permToday % 60}m"}" else "Permission",
-                Color(0xFF0E8C8C), permToday > 0) { permOpen = true },
-            ActionTile("\uD83C\uDFD6", "Apply\nleave", Color(0xFF8E63E0)) { leaveOpen = true },
+                Hue.Permission, permToday > 0) { permOpen = true },
+            ActionTile("\uD83C\uDFD6", "Apply\nleave", Hue.Leave) { leaveOpen = true },
             ActionTile("\uD83D\uDEAA", "Leave by\u2026", Color(0xFFB8860B)) { planOpen = true },
             ActionTile("\uD83D\uDCC5", plan?.dayOff ?: "Mark\nday", c.accent, plan?.dayOff != null) { markOpen = true },
         )
@@ -428,7 +428,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
         st.duty?.let { (since, reason) ->
             ActiveCard(
                 "On duty · $reason", "Since ${clock12(since)} · counts as worked time",
-                hms((now - since) / 1000), Color(0xFF6A4FE8), Color(0x1F6A4FE8), "End duty",
+                hms((now - since) / 1000), Hue.Duty, Color(0x1F6A4FE8), "End duty",
             ) { AttendanceController.endDuty() }
         }
 
@@ -558,7 +558,7 @@ private fun kindColor(k: DayTimeline.Kind): Color {
     return when (k) {
         DayTimeline.Kind.OFFICE -> c.success
         DayTimeline.Kind.LUNCH -> c.warning
-        DayTimeline.Kind.DUTY -> Color(0xFF6A4FE8)
+        DayTimeline.Kind.DUTY -> Hue.Duty
         DayTimeline.Kind.OUTSIDE -> c.danger
     }
 }
@@ -657,7 +657,7 @@ private fun LiveAnalysis(
         when {
             plan?.dayOff != null -> {}
             live.overtimeSec > 0 && st.presence == Presence.INSIDE ->
-                tiles += Tile("\u23F1", "Overtime", "+${fmtDuration(live.overtimeSec)}", "logout was ${clock12(plan?.expectedEnd)}", Color(0xFF6A4FE8))
+                tiles += Tile("\u23F1", "Overtime", "+${fmtDuration(live.overtimeSec)}", "logout was ${clock12(plan?.expectedEnd)}", Hue.Duty)
             live.toGoSec != null ->
                 tiles += Tile("\uD83C\uDFC1", "Logout", clock12(plan?.expectedEnd), "${fmtDuration(live.toGoSec)} to go", c.accent)
             plan?.start == null && plan?.workDay == true ->
@@ -678,7 +678,7 @@ private fun LiveAnalysis(
                 val used = AttendanceController.settings.permissionUsedInMonth(LocalDate.now().toString())
                 val left = (allowance - used).coerceAtLeast(0)
                 tiles += Tile("\u23F3", "Permission", "${fmtDuration(left * 60L)} left", "of ${fmtDuration(allowance * 60L)} this month \u00b7 tap",
-                    if (left == 0) c.danger else Color(0xFF0E8C8C)) { permDialog = true }
+                    if (left == 0) c.danger else Hue.Permission) { permDialog = true }
             }
         }
         // This month so far: time worked against the net target for every working day up to today
@@ -1069,7 +1069,7 @@ private fun ReviewCard(items: List<com.attendance.tracker.ReviewItem>, onAct: (c
                 com.attendance.tracker.ReviewKind.MISSED_OUT -> Triple("\u23F1", c.danger, "Add OUT")
                 com.attendance.tracker.ReviewKind.SHORT -> Triple("\u25BC", c.warning, "Use permission")
                 com.attendance.tracker.ReviewKind.ABSENT -> Triple("\u2715", c.danger, "Mark")
-                com.attendance.tracker.ReviewKind.GLITCH -> Triple("\u2713", Color(0xFF6A4FE8), "Got it")
+                com.attendance.tracker.ReviewKind.GLITCH -> Triple("\u2713", Hue.Duty, "Got it")
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(tint), contentAlignment = Alignment.Center) {
@@ -1201,7 +1201,7 @@ private fun WeekStrip(punchCount: Int, minuteKey: Long) {
                     com.attendance.tracker.report.DayState.OK -> c.successSoft to c.success
                     com.attendance.tracker.report.DayState.SHORT -> c.warningSoft to c.warning
                     com.attendance.tracker.report.DayState.ABSENT -> c.dangerSoft to c.danger
-                    com.attendance.tracker.report.DayState.LEAVE -> Color(0x268E63E0) to Color(0xFF8E63E0)
+                    com.attendance.tracker.report.DayState.LEAVE -> Color(0x268E63E0) to Hue.Leave
                     com.attendance.tracker.report.DayState.TODAY -> c.accent to Color.White
                     else -> c.cardMuted to c.textSecondary
                 }

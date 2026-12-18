@@ -61,12 +61,12 @@ import java.util.Locale
 // one clear control per row; the choices sit full-width under their title instead of squeezed beside it.
 
 private val TileGrey = Color(0xFF7A7F8C)
-private val TilePurple = Color(0xFF6A4FE8)
+private val TilePurple = Hue.Duty
 private val TileBlue = Color(0xFF3F5BFF)
 private val TileGreen = Color(0xFF12A87A)
 private val TileOrange = Color(0xFFD0640F)
 private val TileRed = Color(0xFFE0452B)
-private val TileTeal = Color(0xFF0E8C8C)
+private val TileTeal = Hue.Permission
 
 @Composable
 internal fun IconTile(icon: Painter, color: Color, size: Dp = 38.dp) {

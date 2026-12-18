@@ -327,7 +327,7 @@ class TrackingService : LifecycleService() {
         val sig = LiveNotification.lastBuiltSig
         if (sig == lastPostedSig) return
         lastPostedSig = sig
-        runCatching { nm.notify(NOTIF_ID, n) }
+        com.attendance.tracker.runLogged("nm.notify") { nm.notify(NOTIF_ID, n) }
     }
 
     companion object {
@@ -365,7 +365,7 @@ class TrackingService : LifecycleService() {
         fun refreshNotification(ctx: Context) {
             if (!running) return
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            runCatching { nm.notify(NOTIF_ID, LiveNotification.build(ctx)) }
+            com.attendance.tracker.runLogged("nm.notify") { nm.notify(NOTIF_ID, LiveNotification.build(ctx)) }
         }
 
         fun stop(ctx: Context) {

@@ -17,7 +17,7 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         val s = AttendanceController.settings
         if (s.trackingEnabled && PermissionsManager.trackingBlockers(ctx).isEmpty()) {
             GeofenceManager.register(ctx)
-            if (!TrackingService.running) runCatching { TrackingService.start(ctx) }
+            if (!TrackingService.running) com.attendance.tracker.runLogged("TrackingService.start") { TrackingService.start(ctx) }
             // Battery-killer guard: no heartbeat for 20+ min during work hours → tell the user how to fix it.
             val hb = s.lastHeartbeatMs
             val now = System.currentTimeMillis()
