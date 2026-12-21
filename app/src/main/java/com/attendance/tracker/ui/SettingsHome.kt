@@ -1,5 +1,6 @@
 package com.attendance.tracker.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -257,6 +258,41 @@ internal fun SettingsHome(s: AppSettings, open: (Page) -> Unit) {
         NavRow(rememberVectorPainter(Icons.Filled.Settings), TilePurple, "Appearance & updates", "Theme \u00b7 version ${UpdateManager.currentVersionName}") { open(Page.CAT_APP) }
         RowLine()
         NavRow(painterResource(R.drawable.ic_shield), TileGreen, "Backup & data", "Backup, restore, reset") { open(Page.CAT_DATA) }
+    }
+
+    // ── backup & restore, one tap away ──
+    run {
+        val last = com.attendance.tracker.backup.BackupManager.lastBackupMs(ctx)
+        val configured = com.attendance.tracker.backup.BackupManager.backupUri(ctx) != null
+        var busy by remember { mutableStateOf(false) }
+        SoftCard(padding = 14.dp) {
+            Text("Your data", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+            Text(
+                when {
+                    !configured -> "No backup file chosen yet \u2014 a new phone would start empty."
+                    last <= 0 -> "Backup file chosen, not written yet."
+                    else -> "Last backup " + java.time.Instant.ofEpochMilli(last).atZone(java.time.ZoneId.systemDefault())
+                        .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, h:mm a"))
+                },
+                style = MaterialTheme.typography.bodySmall, color = if (configured && last > 0) c.textSecondary else c.warning,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionChip(if (busy) "Backing up\u2026" else "Back up now") {
+                    if (busy) return@ActionChip
+                    if (!configured) { open(Page.BACKUP); return@ActionChip }
+                    busy = true
+                    scope.launch {
+                        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching { com.attendance.tracker.backup.BackupManager.backupNow(ctx) }.getOrDefault(false)
+                        }
+                        busy = false
+                        Toast.makeText(ctx, if (ok) "Backup saved and verified" else "Couldn't write the backup file \u2014 open Backup to check it", Toast.LENGTH_LONG).show()
+                    }
+                }
+                ActionChip("Restore from file") { open(Page.BACKUP) }
+            }
+        }
     }
 
     // ── version: the one thing worth having on the front page ──

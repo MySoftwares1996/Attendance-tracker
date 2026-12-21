@@ -344,6 +344,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
         }
 
         SetupCoachCard(permTick, onOpenSetup)
+        BackupNudge(onOpenSetup)
 
         // ── questions waiting for you ──
         // Left early with hours still short: offer permission first (On duty is the other choice).
@@ -1217,6 +1218,39 @@ private fun WeekStrip(punchCount: Int, minuteKey: Long) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Shown on Today when the records aren't backed up (no file chosen, or the last backup is over a week old). */
+@Composable
+private fun BackupNudge(onOpenSetup: () -> Unit) {
+    val ctx = LocalContext.current
+    val c = Soft.colors
+    val prefs = remember { ctx.getSharedPreferences("perm", Context.MODE_PRIVATE) }
+    var snoozedUntil by remember { mutableLongStateOf(prefs.getLong("backupNudgeUntil", 0L)) }
+    val now = System.currentTimeMillis()
+    val state = rememberInBackground(snoozedUntil) {
+        val events = AttendanceController.db.counts()["events"] ?: 0
+        val last = com.attendance.tracker.backup.BackupManager.lastBackupMs(ctx)
+        val configured = com.attendance.tracker.backup.BackupManager.backupUri(ctx) != null
+        // Only once there is something worth losing.
+        if (events < 20) null else if (!configured) "none" else if (now - last > 7 * 86_400_000L) "old" else null
+    }
+    if (state == null || now < snoozedUntil) return
+    SoftCard(color = c.warningSoft, padding = 14.dp) {
+        Text(if (state == "none") "Your records aren't backed up" else "Your last backup is over a week old",
+            style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+        Text("If this phone is lost or reset, your history, office map and salary settings go with it. It takes a few seconds to save a copy.",
+            style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Back up", Modifier.clip(Soft.pillShape).background(c.accent).pressScale { UiChrome.setupPage = "backup"; onOpenSetup() }
+                .padding(horizontal = 14.dp, vertical = 9.dp), style = MaterialTheme.typography.labelLarge, color = Color.White)
+            Text("Later", Modifier.clip(Soft.pillShape).background(c.card).pressScale {
+                val until = System.currentTimeMillis() + 3 * 86_400_000L
+                prefs.edit().putLong("backupNudgeUntil", until).apply(); snoozedUntil = until
+            }.padding(horizontal = 14.dp, vertical = 9.dp), style = MaterialTheme.typography.labelLarge, color = c.textPrimary)
         }
     }
 }

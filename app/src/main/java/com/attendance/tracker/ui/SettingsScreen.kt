@@ -180,7 +180,7 @@ fun SettingsScreen() {
     LaunchedEffect(UiChrome.setupPage) {
         if (UiChrome.setupPage == "pay") { UiChrome.setupPage = null; UiChrome.requestTab = 4 }
         val target = when (UiChrome.setupPage) {
-            "check" -> Page.CHECK; "home" -> Page.HOME; "holidays" -> Page.HOLIDAYS; else -> null
+            "check" -> Page.CHECK; "backup" -> Page.BACKUP; "home" -> Page.HOME; "holidays" -> Page.HOLIDAYS; else -> null
         }
         if (target != null) { wizardStep = -1; page = target; UiChrome.setupPage = null }
     }
