@@ -1,5 +1,7 @@
 package com.attendance.tracker.ui
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.defaultMinSize
 import com.attendance.tracker.permissionHistory
 import android.app.TimePickerDialog
 import android.widget.Toast
@@ -297,7 +299,8 @@ fun MiniAction(label: String, onClick: () -> Unit) {
     val c = Soft.colors
     Text(
         label,
-        Modifier.clip(Soft.pillShape).background(c.accentSoft).pressScale(onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+        Modifier.clip(Soft.pillShape).background(c.accentSoft).pressScale(onClick)
+            .defaultMinSize(minHeight = Soft.minTouch).wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 14.dp, vertical = 7.dp),
         style = MaterialTheme.typography.labelMedium, color = c.accent, maxLines = 1, softWrap = false,
     )
 }

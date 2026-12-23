@@ -43,16 +43,16 @@ private val LightSoft = SoftColors(
     card = Color(0xFFFFFFFF),
     cardMuted = Color(0xFFF0F2F8),
     textPrimary = Color(0xFF1C2033),
-    textSecondary = Color(0xFF7A8099),
-    hairline = Color(0xFFE8EAF2),
-    shadow = Color(0xFF5B6CFF).copy(alpha = 0.10f),
-    accent = Color(0xFF5B6CFF),
+    textSecondary = Color(0xFF5B627C),
+    hairline = Color(0xFFE3E6F0),
+    shadow = Color(0xFF3C4BB8).copy(alpha = 0.10f),
+    accent = Color(0xFF4A5AF0),
     accentSoft = Color(0xFFEBEDFF),
-    success = Color(0xFF12B886),
+    success = Color(0xFF0A8F66),
     successSoft = Color(0xFFE3F8F1),
-    warning = Color(0xFFF59F00),
-    warningSoft = Color(0xFFFFF4DB),
-    danger = Color(0xFFF0506E),
+    warning = Color(0xFFB86E00),
+    warningSoft = Color(0xFFFFF1D6),
+    danger = Color(0xFFD63A57),
     dangerSoft = Color(0xFFFFE8EC),
 )
 
@@ -61,7 +61,7 @@ private val DarkSoft = SoftColors(
     card = Color(0xFF181B24),
     cardMuted = Color(0xFF20242F),
     textPrimary = Color(0xFFECEEF6),
-    textSecondary = Color(0xFF9097AE),
+    textSecondary = Color(0xFFA3AAC2),
     hairline = Color(0xFF262A36),
     shadow = Color.Black.copy(alpha = 0.35f),
     accent = Color(0xFF8C98FF),
@@ -78,24 +78,26 @@ val LocalSoft = staticCompositionLocalOf { LightSoft }
 
 object Soft {
     val colors: SoftColors @Composable get() = LocalSoft.current
-    val cardShape = RoundedCornerShape(28.dp)
-    val tileShape = RoundedCornerShape(22.dp)
+    val cardShape = RoundedCornerShape(24.dp)
+    val tileShape = RoundedCornerShape(18.dp)
+    /** Smallest comfortable touch target (dp). */
+    val minTouch = 44.dp
     val pillShape = RoundedCornerShape(50)
 }
 
 private val AppTypography = Typography(
-    displaySmall = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, lineHeight = 40.sp),
-    headlineMedium = TextStyle(fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
+    displaySmall = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, lineHeight = 40.sp, fontFeatureSettings = "tnum"),
+    headlineMedium = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, lineHeight = 32.sp, fontFeatureSettings = "tnum"),
     headlineSmall = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
     titleLarge = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-    titleSmall = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp, fontFeatureSettings = "tnum"),
+    titleSmall = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, fontFeatureSettings = "tnum"),
     bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 22.sp),
     bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
     labelLarge = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
-    labelMedium = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp),
-    labelSmall = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.8.sp),
+    labelMedium = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
+    labelSmall = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp),
 )
 
 /** Theme choice: 0 follow phone, 1 light, 2 dark, 3 dark from 7 PM to 7 AM. */
@@ -140,10 +142,10 @@ fun AttendanceTheme(content: @Composable () -> Unit) {
             colorScheme = scheme,
             typography = AppTypography,
             shapes = Shapes(
-                small = RoundedCornerShape(14.dp),
-                medium = RoundedCornerShape(20.dp),
-                large = RoundedCornerShape(28.dp),
-                extraLarge = RoundedCornerShape(32.dp),
+                small = RoundedCornerShape(12.dp),
+                medium = RoundedCornerShape(18.dp),
+                large = RoundedCornerShape(24.dp),
+                extraLarge = RoundedCornerShape(28.dp),
             ),
             content = content,
         )

@@ -1,5 +1,6 @@
 package com.attendance.tracker.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -70,9 +71,10 @@ fun SoftCard(
     val c = Soft.colors
     var m = modifier
         .fillMaxWidth()
-        .shadow(elevation = 18.dp, shape = shape, ambientColor = c.shadow, spotColor = c.shadow)
+        .shadow(elevation = 8.dp, shape = shape, ambientColor = c.shadow, spotColor = c.shadow)
         .clip(shape)
         .background(color)
+        .border(1.dp, c.hairline, shape)
     if (onClick != null) m = m.pressScale(onClick)
     Column(m.padding(padding), content = content)
 }

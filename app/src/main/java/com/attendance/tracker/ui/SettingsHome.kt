@@ -1,5 +1,7 @@
 package com.attendance.tracker.ui
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.defaultMinSize
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -103,7 +105,8 @@ internal fun ActionChip(label: String, danger: Boolean = false, onClick: () -> U
     val c = Soft.colors
     Text(label,
         Modifier.clip(Soft.pillShape).background(if (danger) c.dangerSoft else c.accentSoft).pressScale(onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .defaultMinSize(minHeight = Soft.minTouch).wrapContentHeight(Alignment.CenterVertically)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         style = MaterialTheme.typography.labelLarge, color = if (danger) c.danger else c.accent)
 }
 
