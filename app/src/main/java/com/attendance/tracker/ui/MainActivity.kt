@@ -1,5 +1,7 @@
 package com.attendance.tracker.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -226,7 +228,7 @@ private fun MainContent() {
         UiChrome.undo?.let { u ->
             LaunchedEffect(u.id) { kotlinx.coroutines.delay(6000); if (UiChrome.undo?.id == u.id) UiChrome.undo = null }
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(start = 22.dp, end = 22.dp, bottom = 96.dp).fillMaxWidth()
+                Modifier.align(Alignment.BottomCenter).padding(start = 22.dp, end = 22.dp, bottom = 84.dp).fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp)).background(Color(0xFF23273A)).padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -270,50 +272,41 @@ object UiChrome {
 }
 
 /** Space reserved at the bottom of every screen so content clears the floating bar. */
-val NavBarClearance = 110.dp
+val NavBarClearance = 96.dp
 
 @Composable
 private fun SoftNavBar(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
     val c = Soft.colors
-    Row(
-        modifier
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 14.dp)
-            .fillMaxWidth()
-            .height(68.dp)
-            .shadow(24.dp, Soft.pillShape, ambientColor = c.shadow, spotColor = c.shadow)
-            .clip(Soft.pillShape)
-            .background(c.card)
-            .padding(8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        NavItem(rememberVectorPainter(Icons.Filled.Home), "Today", selected == 0, Modifier.weight(if (selected == 0) 2f else 1f)) { onSelect(0) }
-        NavItem(rememberVectorPainter(Icons.Filled.DateRange), "History", selected == 1, Modifier.weight(if (selected == 1) 2f else 1f)) { onSelect(1) }
-        NavItem(rememberVectorPainter(Icons.Filled.Star), "Insights", selected == 3, Modifier.weight(if (selected == 3) 2f else 1f)) { onSelect(3) }
-        NavItem(androidx.compose.ui.res.painterResource(com.attendance.tracker.R.drawable.ic_rupee), "Salary", selected == 4, Modifier.weight(if (selected == 4) 2f else 1f)) { onSelect(4) }
-        NavItem(rememberVectorPainter(Icons.Filled.Settings), "Settings", selected == 2, Modifier.weight(if (selected == 2) 2f else 1f)) { onSelect(2) }
+    // Full-width bar, all five destinations always labelled; the active one gets an indicator pill behind its icon.
+    Column(modifier.fillMaxWidth().background(c.card)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().height(68.dp).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NavItem(rememberVectorPainter(Icons.Filled.Home), "Today", selected == 0, Modifier.weight(1f)) { onSelect(0) }
+            NavItem(rememberVectorPainter(Icons.Filled.DateRange), "History", selected == 1, Modifier.weight(1f)) { onSelect(1) }
+            NavItem(rememberVectorPainter(Icons.Filled.Star), "Insights", selected == 3, Modifier.weight(1f)) { onSelect(3) }
+            NavItem(androidx.compose.ui.res.painterResource(com.attendance.tracker.R.drawable.ic_rupee), "Salary", selected == 4, Modifier.weight(1f)) { onSelect(4) }
+            NavItem(rememberVectorPainter(Icons.Filled.Settings), "Settings", selected == 2, Modifier.weight(1f)) { onSelect(2) }
+        }
     }
 }
 
 @Composable
 private fun NavItem(icon: androidx.compose.ui.graphics.painter.Painter, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = Soft.colors
-    val bg = animatedColor(if (selected) c.accentSoft else c.card, "navBg")
+    val bg = animatedColor(if (selected) c.accentSoft else Color.Transparent, "navBg")
     val fg = animatedColor(if (selected) c.accent else c.textSecondary, "navFg")
-    Row(
-        modifier
-            .height(52.dp)
-            .clip(Soft.pillShape)
-            .background(bg)
-            .pressScale(onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        modifier.fillMaxHeight().pressScale(onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, label, tint = fg, modifier = Modifier.size(22.dp))
-        if (selected) {
-            Spacer(Modifier.width(8.dp))
-            Text(label, color = fg, style = MaterialTheme.typography.labelLarge)
+        Box(Modifier.width(60.dp).height(32.dp).clip(Soft.pillShape).background(bg), contentAlignment = Alignment.Center) {
+            Icon(icon, label, tint = fg, modifier = Modifier.size(24.dp))
         }
+        Spacer(Modifier.height(3.dp))
+        Text(label, color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium)
     }
 }

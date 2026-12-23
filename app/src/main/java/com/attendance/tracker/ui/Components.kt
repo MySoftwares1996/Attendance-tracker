@@ -71,7 +71,7 @@ fun SoftCard(
     val c = Soft.colors
     var m = modifier
         .fillMaxWidth()
-        .shadow(elevation = 8.dp, shape = shape, ambientColor = c.shadow, spotColor = c.shadow)
+        .shadow(elevation = 3.dp, shape = shape, ambientColor = c.shadow, spotColor = c.shadow)
         .clip(shape)
         .background(color)
         .border(1.dp, c.hairline, shape)
@@ -327,7 +327,7 @@ fun <T : Any> rememberCachedInBackground(cacheKey: String, vararg keys: Any?, bl
 fun PageHero(
     label: String, value: String, sub: String,
     stats: List<Pair<String, String>> = emptyList(),
-    from: Color = Color(0xFF6C7BFF), to: Color = Color(0xFF3F4FD8),
+    from: Color = Soft.colors.heroA, to: Color = Soft.colors.heroB,
     onClick: (() -> Unit)? = null,
 ) {
     val shape = Soft.cardShape

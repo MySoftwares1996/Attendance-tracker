@@ -36,27 +36,45 @@ data class SoftColors(
     val warningSoft: Color,
     val danger: Color,
     val dangerSoft: Color,
+    /** Gradient pair for hero cards, taken from the chosen accent. */
+    val heroA: Color,
+    val heroB: Color,
 )
 
-private val LightSoft = SoftColors(
+/** The accent colour choices (Settings → Appearance). 0 is the original indigo. */
+class AccentStyle(val name: String, val lightAccent: Color, val lightSoft: Color, val darkAccent: Color, val darkSoft: Color,
+                  val heroA: Color, val heroB: Color, val heroDark: Color) {
+    companion object {
+        val all = listOf(
+            AccentStyle("Indigo", Color(0xFF4A5AF0), Color(0xFFEBEDFF), Color(0xFF8C98FF), Color(0xFF262B4D), Color(0xFF6C7BFF), Color(0xFF3F4FD8), Color(0xFF2B37A8)),
+            AccentStyle("Ocean", Color(0xFF0B7A75), Color(0xFFDDF3F1), Color(0xFF4FD1C5), Color(0xFF123332), Color(0xFF2BB5A8), Color(0xFF0B7A75), Color(0xFF085A56)),
+            AccentStyle("Violet", Color(0xFF6D4AE0), Color(0xFFEFE9FF), Color(0xFFB197FC), Color(0xFF2A2347), Color(0xFF8E6CF5), Color(0xFF5B3BC9), Color(0xFF402A94)),
+            AccentStyle("Rose", Color(0xFFC72A63), Color(0xFFFFE6EF), Color(0xFFFF8FB3), Color(0xFF3D1F2D), Color(0xFFEE5A8D), Color(0xFFC72A63), Color(0xFF8F1C47)),
+        )
+        fun of(i: Int) = all.getOrElse(i) { all[1] }
+    }
+}
+
+private fun lightSoft(st: Int): SoftColors { val p = AccentStyle.of(st); return SoftColors(
     background = Color(0xFFF5F6FB),
     card = Color(0xFFFFFFFF),
     cardMuted = Color(0xFFF0F2F8),
     textPrimary = Color(0xFF1C2033),
     textSecondary = Color(0xFF5B627C),
     hairline = Color(0xFFE3E6F0),
-    shadow = Color(0xFF3C4BB8).copy(alpha = 0.10f),
-    accent = Color(0xFF4A5AF0),
-    accentSoft = Color(0xFFEBEDFF),
+    shadow = p.lightAccent.copy(alpha = 0.10f),
+    accent = p.lightAccent,
+    accentSoft = p.lightSoft,
     success = Color(0xFF0A8F66),
     successSoft = Color(0xFFE3F8F1),
     warning = Color(0xFFB86E00),
     warningSoft = Color(0xFFFFF1D6),
     danger = Color(0xFFD63A57),
     dangerSoft = Color(0xFFFFE8EC),
-)
+    heroA = p.heroA, heroB = p.heroB,
+) }
 
-private val DarkSoft = SoftColors(
+private fun darkSoft(st: Int): SoftColors { val p = AccentStyle.of(st); return SoftColors(
     background = Color(0xFF0E1016),
     card = Color(0xFF181B24),
     cardMuted = Color(0xFF20242F),
@@ -64,17 +82,18 @@ private val DarkSoft = SoftColors(
     textSecondary = Color(0xFFA3AAC2),
     hairline = Color(0xFF262A36),
     shadow = Color.Black.copy(alpha = 0.35f),
-    accent = Color(0xFF8C98FF),
-    accentSoft = Color(0xFF262B4D),
+    accent = p.darkAccent,
+    accentSoft = p.darkSoft,
     success = Color(0xFF3DD6A3),
     successSoft = Color(0xFF16332A),
     warning = Color(0xFFFFC14D),
     warningSoft = Color(0xFF3A2F16),
     danger = Color(0xFFFF7A93),
     dangerSoft = Color(0xFF3D1F27),
-)
+    heroA = p.heroB, heroB = p.heroDark,
+) }
 
-val LocalSoft = staticCompositionLocalOf { LightSoft }
+val LocalSoft = staticCompositionLocalOf { lightSoft(1) }
 
 object Soft {
     val colors: SoftColors @Composable get() = LocalSoft.current
@@ -103,6 +122,8 @@ private val AppTypography = Typography(
 /** Theme choice: 0 follow phone, 1 light, 2 dark, 3 dark from 7 PM to 7 AM. */
 object ThemeMode {
     var mode by androidx.compose.runtime.mutableIntStateOf(0)
+    /** Index into [AccentStyle.all]; the new default is Ocean (1). */
+    var accent by androidx.compose.runtime.mutableIntStateOf(1)
 }
 
 @Composable
@@ -118,7 +139,7 @@ fun AttendanceTheme(content: @Composable () -> Unit) {
         3 -> hour >= 19 || hour < 7
         else -> system
     }
-    val soft = if (dark) DarkSoft else LightSoft
+    val soft = if (dark) darkSoft(ThemeMode.accent) else lightSoft(ThemeMode.accent)
     val scheme = if (dark) darkColorScheme(
         primary = soft.accent, onPrimary = Color(0xFF0E1016),
         primaryContainer = soft.accentSoft, onPrimaryContainer = soft.textPrimary,

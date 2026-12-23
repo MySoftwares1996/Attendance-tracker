@@ -85,6 +85,7 @@ object AttendanceController {
         settings = SettingsRepository(app)
         db = AttendanceDb(app)
         com.attendance.tracker.ui.ThemeMode.mode = settings.themeMode
+        com.attendance.tracker.ui.ThemeMode.accent = settings.accentStyle
         runCatching { settings.pruneOnceFlags() }
         engine.reset(settings.presence)
         _state.value = LiveState(presence = engine.presence, lunch = settings.lunch)

@@ -1,5 +1,8 @@
 package com.attendance.tracker.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.defaultMinSize
 import android.widget.Toast
@@ -414,11 +417,25 @@ internal fun NotifyCategory(open: (Page) -> Unit) {
 
 @Composable
 internal fun AppCategory(open: (Page) -> Unit) {
+    val c = Soft.colors
     val stg = AttendanceController.settings
     val upd by UpdateManager.state.collectAsStateWithLifecycle()
     StepTitle("Appearance & updates", "How the app looks, and which version you have")
     Panel("Appearance") {
         var tm by remember { mutableIntStateOf(stg.themeMode) }
+        var accentSel by remember { mutableIntStateOf(stg.accentStyle) }
+        ChoiceBlock("Accent colour", "Changes buttons, highlights and the big cards") {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                AccentStyle.all.forEachIndexed { i, st ->
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).background(Brush.linearGradient(listOf(st.heroA, st.heroB)))
+                            .then(if (i == accentSel) Modifier.border(3.dp, c.textPrimary, CircleShape) else Modifier)
+                            .pressScale { accentSel = i; stg.accentStyle = i },
+                        contentAlignment = Alignment.Center,
+                    ) { if (i == accentSel) Text("\u2713", color = Color.White, style = MaterialTheme.typography.titleMedium) }
+                }
+            }
+        }
         ChoiceBlock("Theme", "Night = dark from 7 PM to 7 AM") {
             Segmented(listOf("Auto" to 0, "Light" to 1, "Dark" to 2, "Night" to 3), tm) { tm = it; stg.themeMode = it }
         }

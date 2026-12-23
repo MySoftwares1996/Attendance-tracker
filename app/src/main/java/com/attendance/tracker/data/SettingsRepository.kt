@@ -207,6 +207,11 @@ class SettingsRepository(context: Context) {
         get() = prefs.getInt("themeMode", 0)
         set(v) { prefs.edit().putInt("themeMode", v).apply(); com.attendance.tracker.ui.ThemeMode.mode = v }
 
+    /** Accent colour: 0 Indigo (classic), 1 Ocean, 2 Violet, 3 Rose. */
+    var accentStyle: Int
+        get() = prefs.getInt("accentStyle", 1)
+        set(v) { prefs.edit().putInt("accentStyle", v).apply(); com.attendance.tracker.ui.ThemeMode.accent = v }
+
     /** Leave allowed per year, by type code (CL, SL, EL). */
     var leaveQuota: Map<String, Double>
         get() = runCatching {
