@@ -69,4 +69,15 @@ class DayDecisionsTest {
         assertNull(DayDecisions.missedOutAt(false, 123))
         assertNull(DayDecisions.missedOutAt(null, null))
     }
+
+    @Test fun lunchLogSumsPairsAndRunningLunch() {
+        val log = listOf(true to 0L, false to 600_000L, true to 1_000_000L, false to 1_300_000L)
+        assertEquals(900L, DayDecisions.lunchLogSec(log, null, 2_000_000L, 0, 86_400_000L))
+        assertEquals(900L + 100L, DayDecisions.lunchLogSec(log, 1_900_000L, 2_000_000L, 0, 86_400_000L))
+    }
+
+    @Test fun lunchLogIgnoresStrayEndAndOtherDaysActiveLunch() {
+        assertEquals(0L, DayDecisions.lunchLogSec(listOf(false to 5_000L), null, 10_000L, 0, 86_400_000L))
+        assertEquals(0L, DayDecisions.lunchLogSec(emptyList(), 999_999_999L, 1_000_000_000L, 0, 86_400_000L))
+    }
 }

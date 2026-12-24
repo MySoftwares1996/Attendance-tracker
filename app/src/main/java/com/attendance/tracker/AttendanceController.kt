@@ -444,17 +444,10 @@ object AttendanceController {
     private fun lunchTakenSec(date: LocalDate, nowMs: Long): Long {
         val from = date.atStartOfDay(zone()).toInstant().toEpochMilli()
         val to = date.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli()
-        var total = 0L
-        var open: Long? = null
-        for (e in db.events(from, to)) {
-            when (e.type) {
-                EventType.LUNCH_START -> open = e.timeMs
-                EventType.LUNCH_END -> { open?.let { total += (e.timeMs - it) / 1000 }; open = null }
-                else -> Unit
-            }
-        }
         val active = settings.lunch
-        if (active.active && active.startedAtMs in from until to) total += ((nowMs - active.startedAtMs) / 1000).coerceAtLeast(0)
+        val total = com.attendance.tracker.core.DayDecisions.lunchLogSec(
+            db.events(from, to).filter { it.type == EventType.LUNCH_START || it.type == EventType.LUNCH_END }.map { (it.type == EventType.LUNCH_START) to it.timeMs },
+            if (active.active) active.startedAtMs else null, nowMs, from, to)
         // Outings you came back from count as your lunch break too (e.g. OUT 2:14, IN 3:24 = 70 min).
         val ev = db.events(from, to)
         val tev = timelineEvents(ev)

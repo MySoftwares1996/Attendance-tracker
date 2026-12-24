@@ -36,4 +36,22 @@ class BackupCryptoTest {
     @Test fun twoEncryptionsDiffer() {
         assertFalse(BackupCrypto.encrypt("same", "pw") == BackupCrypto.encrypt("same", "pw"))
     }
+
+    @Test fun newFilesUseStrongerKeyDerivation() {
+        val j = org.json.JSONObject(BackupCrypto.encrypt("x", "pw"))
+        assertEquals(600_000, j.getInt("iter"))
+    }
+
+    @Test fun olderBackupWith120kIterationsStillOpens() {
+        val salt = ByteArray(16) { it.toByte() }; val iv = ByteArray(12) { (it + 1).toByte() }
+        val raw = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            .generateSecret(javax.crypto.spec.PBEKeySpec("old-pw".toCharArray(), salt, 120_000, 256)).encoded
+        val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(raw, "AES"), javax.crypto.spec.GCMParameterSpec(128, iv))
+        val b64 = java.util.Base64.getEncoder()
+        val file = org.json.JSONObject().put("app", "attendance-tracker").put("encrypted", 1).put("iter", 120_000)
+            .put("salt", b64.encodeToString(salt)).put("iv", b64.encodeToString(iv))
+            .put("data", b64.encodeToString(c.doFinal("legacy".toByteArray()))).toString()
+        assertEquals("legacy", BackupCrypto.decrypt(file, "old-pw"))
+    }
 }

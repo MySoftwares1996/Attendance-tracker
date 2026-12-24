@@ -40,4 +40,18 @@ object DayDecisions {
 
     /** Yesterday ended with an IN and no OUT: returns that IN's time. */
     fun missedOutAt(lastPunchIsIn: Boolean?, lastPunchMs: Long?): Long? = if (lastPunchIsIn == true) lastPunchMs else null
+
+    /**
+     * Seconds of lunch from a day's log of (isStart, timeMs) entries in order, plus a lunch still running.
+     * An END without a START is ignored; a second START replaces the first.
+     */
+    fun lunchLogSec(log: List<Pair<Boolean, Long>>, activeStartMs: Long?, nowMs: Long, dayFromMs: Long, dayToMs: Long): Long {
+        var total = 0L
+        var open: Long? = null
+        for ((isStart, t) in log) {
+            if (isStart) open = t else { open?.let { total += (t - it) / 1000 }; open = null }
+        }
+        if (activeStartMs != null && activeStartMs in dayFromMs until dayToMs) total += ((nowMs - activeStartMs) / 1000).coerceAtLeast(0)
+        return total
+    }
 }
