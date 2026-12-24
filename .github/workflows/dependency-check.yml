@@ -1,0 +1,80 @@
+name: Dependency check
+
+# Read-only: prints pinned vs latest stable versions in the log. Builds and releases nothing.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/dependency-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Print pinned and latest stable versions
+        run: |
+          python3 - <<'PY'
+          import re, urllib.request, xml.etree.ElementTree as ET
+
+          GOOGLE = "https://maven.google.com"
+          CENTRAL = "https://repo1.maven.org/maven2"
+          app = open("app/build.gradle.kts").read()
+          root = open("build.gradle.kts").read()
+          wrapper = open("gradle/wrapper/gradle-wrapper.properties").read()
+
+          def pinned(text, group, name):
+              m = re.search(rf'"{re.escape(group)}:{re.escape(name)}:([^"]+)"', text)
+              return m.group(1) if m else "?"
+
+          def plugin(text, pid):
+              m = re.search(rf'id\("{re.escape(pid)}"\) version "([^"]+)"', text)
+              return m.group(1) if m else "?"
+
+          def stable(v):
+              return not re.search(r"(?i)alpha|beta|rc|dev|snapshot|eap|-m\d", v)
+
+          def key(v):
+              return [int(p) if p.isdigit() else 0 for p in re.split(r"[.\-]", v)]
+
+          def latest(repo, group, name):
+              url = f"{repo}/{group.replace('.', '/')}/{name}/maven-metadata.xml"
+              try:
+                  with urllib.request.urlopen(url, timeout=30) as r:
+                      vs = [e.text for e in ET.fromstring(r.read()).iter("version")]
+                  vs = [v for v in vs if stable(v)]
+                  return max(vs, key=key) if vs else "none"
+              except Exception as e:
+                  return f"unavailable ({type(e).__name__})"
+
+          rows = [
+              ("Compose BOM", pinned(app, "androidx.compose", "compose-bom"), GOOGLE, "androidx.compose", "compose-bom"),
+              ("core-ktx", pinned(app, "androidx.core", "core-ktx"), GOOGLE, "androidx.core", "core-ktx"),
+              ("activity-compose", pinned(app, "androidx.activity", "activity-compose"), GOOGLE, "androidx.activity", "activity-compose"),
+              ("lifecycle-runtime-compose", pinned(app, "androidx.lifecycle", "lifecycle-runtime-compose"), GOOGLE, "androidx.lifecycle", "lifecycle-runtime-compose"),
+              ("work-runtime-ktx", pinned(app, "androidx.work", "work-runtime-ktx"), GOOGLE, "androidx.work", "work-runtime-ktx"),
+              ("profileinstaller", pinned(app, "androidx.profileinstaller", "profileinstaller"), GOOGLE, "androidx.profileinstaller", "profileinstaller"),
+              ("play-services-location", pinned(app, "com.google.android.gms", "play-services-location"), GOOGLE, "com.google.android.gms", "play-services-location"),
+              ("coroutines-android", pinned(app, "org.jetbrains.kotlinx", "kotlinx-coroutines-android"), CENTRAL, "org.jetbrains.kotlinx", "kotlinx-coroutines-android"),
+              ("osmdroid", pinned(app, "org.osmdroid", "osmdroid-android"), CENTRAL, "org.osmdroid", "osmdroid-android"),
+              ("Android Gradle Plugin", plugin(root, "com.android.application"), GOOGLE, "com.android.tools.build", "gradle"),
+              ("Kotlin", plugin(root, "org.jetbrains.kotlin.android"), CENTRAL, "org.jetbrains.kotlin", "kotlin-gradle-plugin"),
+          ]
+          out = ["| Component | Pinned | Latest stable |", "|---|---|---|"]
+          for label, pin, repo, g, n in rows:
+              out.append(f"| {label} | {pin} | {latest(repo, g, n)} |")
+          gv = re.search(r"gradle-([\d.]+)-bin", wrapper)
+          try:
+              import json
+              with urllib.request.urlopen("https://services.gradle.org/versions/current", timeout=30) as r:
+                  cur = json.load(r)["version"]
+          except Exception as e:
+              cur = f"unavailable ({type(e).__name__})"
+          out.append(f"| Gradle | {gv.group(1) if gv else '?'} | {cur} |")
+          text = "\n".join(out)
+          print(text)
+          open(__import__("os").environ["GITHUB_STEP_SUMMARY"], "a").write("## Dependency versions\n\n" + text + "\n")
+          PY
