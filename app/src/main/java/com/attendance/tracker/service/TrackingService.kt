@@ -356,9 +356,12 @@ class TrackingService : LifecycleService() {
                 if (now - lastBurstRequestMs < BURST_REQUEST_GAP_MS) return
                 lastBurstRequestMs = now
             }
-            ContextCompat.startForegroundService(
-                ctx, Intent(ctx, TrackingService::class.java).putExtra(EXTRA_BURST, burst)
-            )
+            // Android 12+ refuses this when the app is in the background; record it instead of crashing the caller.
+            com.attendance.tracker.runLogged("TrackingService.start") {
+                ContextCompat.startForegroundService(
+                    ctx, Intent(ctx, TrackingService::class.java).putExtra(EXTRA_BURST, burst)
+                )
+            }
         }
 
         /** Re-draw the live notification (e.g. after the Live Updates setting changed). */

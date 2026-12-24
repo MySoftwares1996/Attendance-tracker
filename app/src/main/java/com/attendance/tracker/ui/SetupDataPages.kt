@@ -427,7 +427,7 @@ internal fun BackupStep() {
                         Toast.makeText(ctx, if (ok) "Backup now locked with your password" else "Password set \u2014 the next backup will use it", Toast.LENGTH_LONG).show()
                     }) { Text("Save") }
                 },
-                dismissButton = { TextButton(onClick = { pwOpen = false }) { Text("Not now") } },
+                dismissButton = { TextButton(onClick = { pwOpen = false; Toast.makeText(ctx, "Backup is saved without a password. Set one any time below.", Toast.LENGTH_LONG).show() }) { Text("Not now") } },
                 shape = RoundedCornerShape(28.dp), containerColor = c.card,
             )
         }
