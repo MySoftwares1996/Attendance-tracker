@@ -295,7 +295,11 @@ fun ManualPunchDialog(initialDay: LocalDate, initialIn: Boolean = true, onDismis
 }
 
 @Composable
-fun MiniAction(label: String, repeatable: Boolean = false, onClick: () -> Unit) {
+fun MiniAction(label: String, onClick: () -> Unit) = MiniAction(label, false, onClick)
+
+/** [repeatable]: every tap counts (steppers), instead of ignoring a second tap within 0.7 s. */
+@Composable
+fun MiniAction(label: String, repeatable: Boolean, onClick: () -> Unit) {
     val c = Soft.colors
     Text(
         label,
