@@ -267,11 +267,10 @@ object AttendanceController {
         val out = punches.lastOrNull()?.takeIf { it.type == EventType.CHECK_OUT } ?: return false
         if (out.detail.startsWith(MANUAL_PREFIX) || out.detail.contains("Edited from")) return false
         val gapMs = inMs - out.timeMs
-        if (gapMs < 0 || gapMs > com.attendance.tracker.core.Rules.GLITCH_MAX_GAP_MS) return false
         val between = trail.filter { it.timeMs in (out.timeMs - 30_000L)..inMs }
-        if (between.isEmpty()) return false          // no readings to judge by: keep the punch
-        val farthest = between.maxOf { office.edgeDistanceM(it.lat, it.lng) }
-        if (farthest > com.attendance.tracker.core.Rules.GLITCH_MAX_BEYOND_M) return false
+        // No readings to judge by: keep the punch.
+        val farthest = between.takeIf { it.isNotEmpty() }?.maxOf { office.edgeDistanceM(it.lat, it.lng) }
+        if (!com.attendance.tracker.core.DayDecisions.isFalseOut(gapMs, farthest) || farthest == null) return false
         db.deleteEvent(out.id)
         db.insertEvent(inMs, EventType.TRACKING, "Removed a false OUT at ${clock(out.timeMs)} \u2014 GPS drifted outside the boundary " +
             "(at most ${farthest.coerceAtLeast(0.0).toInt()} m) and you were back by ${clock(inMs)}")
@@ -835,8 +834,7 @@ object AttendanceController {
         while (d.isBefore(today)) {
             val ev = db.events(d.atStartOfDay(zone()).toInstant().toEpochMilli(), d.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli())
             val mark = db.dayMark(d.toString())
-            if (d.dayOfWeek in sched.workDays && mark?.fullDayOff != true && mark != DayMark.PRESENT && mark != DayMark.ABSENT &&
-                ev.any { it.type == EventType.CHECK_IN }) {
+            if (com.attendance.tracker.core.DayDecisions.countsTowardWeekBalance(d.dayOfWeek, sched.workDays, mark, ev.any { it.type == EventType.CHECK_IN })) {
                 sum += netWorkedSec(ev, ev.maxOf { it.timeMs }, d) - netTargetSec(d)
             }
             d = d.plusDays(1)
@@ -1032,12 +1030,11 @@ object AttendanceController {
 
     /** Lunch allowance that is always deducted on [day] (none on a half day). */
     fun lunchAllowanceSec(day: LocalDate): Long =
-        if (db.dayMark(day.toString()) == DayMark.HALF_DAY) 0L else settings.settings.value.schedule.maxLunchMinutes * 60L
+        com.attendance.tracker.core.DayDecisions.lunchAllowanceSec(settings.settings.value.schedule.maxLunchMinutes, db.dayMark(day.toString()) == DayMark.HALF_DAY)
 
     /** Net target for [day]: e.g. 8h 30m, halved on a half day. */
     fun netTargetSec(day: LocalDate): Long {
-        val net = settings.settings.value.schedule.netMinutes * 60L
-        return if (db.dayMark(day.toString()) == DayMark.HALF_DAY) net / 2 else net
+        return com.attendance.tracker.core.DayDecisions.netTargetSec(settings.settings.value.schedule.netMinutes, db.dayMark(day.toString()) == DayMark.HALF_DAY)
     }
 
     /** Net worked on [day]: office + on duty, minus lunch (at least the allowance, even if skipped). */
@@ -1140,14 +1137,10 @@ object AttendanceController {
         val (_, _, lunch) = presenceSec(st.today.timeline, nowMs)
         val minOfDay = now.hour * 60 + now.minute
         // A lunch only counts once it's real (10+ min); a few seconds from tapping Lunch twice doesn't.
-        if (lunch < MIN_REAL_LUNCH_SEC && minOfDay < settings.lunchDeductAtMin) return null
-        // Out now for less than a lunch break (+30 min) before the lunch-deduct time: probably lunch, don't nag.
         val lastOut = st.today.punches.lastOrNull()?.takeIf { it.type == EventType.CHECK_OUT }?.timeMs
-        if (lastOut != null && minOfDay < settings.lunchDeductAtMin &&
-            nowMs - lastOut < (settings.settings.value.schedule.maxLunchMinutes + 30) * 60_000L) return null
-        val short = netTargetSec(day) - netWorkedSec(st.today.timeline, nowMs, day)
-        if (short < 60) return null
-        val need = (((short + 59) / 60 + 29) / 30 * 30).toInt()
+        val short = com.attendance.tracker.core.DayDecisions.earlyLeaveShortSec(lunch, minOfDay, settings.lunchDeductAtMin, MIN_REAL_LUNCH_SEC, lastOut, nowMs,
+            settings.settings.value.schedule.maxLunchMinutes, netTargetSec(day), netWorkedSec(st.today.timeline, nowMs, day)) ?: return null
+        val need = com.attendance.tracker.core.DayDecisions.permissionNeededMin(short)
         val left = permissionLeftMin(day) - permissionMin(day)
         return Triple(short, need, left)
     }
@@ -1301,7 +1294,7 @@ object AttendanceController {
         val firsts = db.events(from, to).filter { it.type == EventType.CHECK_IN }
             .groupBy { Instant.ofEpochMilli(it.timeMs).atZone(zone()).toLocalDate() }
             .map { (_, v) -> Instant.ofEpochMilli(v.minOf { it.timeMs }).atZone(zone()).toLocalTime().let { it.hour * 60 + it.minute } }
-        return if (firsts.isEmpty()) null else firsts.sum() / firsts.size
+        return com.attendance.tracker.core.DayDecisions.usualArrivalMin(firsts)
     }
 
     private const val DUTY_ASK_ID = 4110
@@ -1455,7 +1448,7 @@ object AttendanceController {
         val ev = db.events(y.atStartOfDay(zone()).toInstant().toEpochMilli(), today.atStartOfDay(zone()).toInstant().toEpochMilli())
             .filter { it.type == EventType.CHECK_IN || it.type == EventType.CHECK_OUT }
         val last = ev.lastOrNull() ?: return null
-        return if (last.type == EventType.CHECK_IN) y to last.timeMs else null
+        return com.attendance.tracker.core.DayDecisions.missedOutAt(last.type == EventType.CHECK_IN, last.timeMs)?.let { y to it }
     }
 
     private fun alert(status: WorkStatus, plan: DayPlan) {
