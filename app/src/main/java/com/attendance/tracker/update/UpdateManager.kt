@@ -151,6 +151,7 @@ object UpdateManager {
         try {
             _state.value = UpdateState.Downloading(info, 0)
             val apk = withContext(Dispatchers.IO) { download(app, info) }
+            withContext(Dispatchers.IO) { SignerCheck.problem(app, apk) }?.let { error(it) }
             _state.value = UpdateState.Installing(info)
             withContext(Dispatchers.IO) { install(app, apk) }
         } catch (e: Exception) {
