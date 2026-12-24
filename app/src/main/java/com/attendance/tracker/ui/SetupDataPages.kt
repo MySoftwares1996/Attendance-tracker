@@ -354,6 +354,10 @@ internal fun BackupStep() {
     var uri by remember { mutableStateOf(bm.backupUri(ctx)) }
     var last by remember { mutableStateOf(bm.lastBackupMs(ctx)) }
     var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var hasPw by remember { mutableStateOf(bm.hasPassword(ctx)) }
+    var pwOpen by remember { mutableStateOf(false) }
+    var newPw by remember { mutableStateOf("") }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val create = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
     ) { u ->
@@ -361,6 +365,8 @@ internal fun BackupStep() {
             val ok = bm.setBackupUri(ctx, u)
             uri = bm.backupUri(ctx); last = bm.lastBackupMs(ctx)
             Toast.makeText(ctx, if (ok) "Backed up" else "Couldn't write the backup there", Toast.LENGTH_LONG).show()
+            // The file holds GPS history and pay details: offer a password right away, once.
+            if (ok && !bm.hasPassword(ctx)) { newPw = ""; pwOpen = true }
         }
     }
     val pick = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -380,16 +386,20 @@ internal fun BackupStep() {
             InfoLine("Last backup", if (last > 0) "${fmtTime(last)} \u00b7 ${java.time.Instant.ofEpochMilli(last).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}" else "\u2014",
                 if (last > 0) c.success else c.warning)
             Spacer(Modifier.height(10.dp))
-            SoftButton("Back up now", {
-                val ok = bm.backupNow(ctx); last = bm.lastBackupMs(ctx)
-                Toast.makeText(ctx, if (ok) "Backed up" else "Backup failed \u2014 choose the location again", Toast.LENGTH_LONG).show()
+            var backing by remember { mutableStateOf(false) }
+            SoftButton(if (backing) "Backing up\u2026" else "Back up now", {
+                if (!backing) {
+                    backing = true
+                    scope.launch {
+                        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { bm.backupNow(ctx) }.getOrDefault(false) }
+                        last = bm.lastBackupMs(ctx); backing = false
+                        Toast.makeText(ctx, if (ok) "Backed up" else "Backup failed \u2014 choose the location again", Toast.LENGTH_LONG).show()
+                    }
+                }
             }, colors = c.success.copy(alpha = 0.85f) to c.success)
             Spacer(Modifier.height(8.dp))
             SoftGhostButton("Change location", { create.launch("attendance-backup.json") })
             Spacer(Modifier.height(8.dp))
-            var hasPw by remember { mutableStateOf(bm.hasPassword(ctx)) }
-            var pwOpen by remember { mutableStateOf(false) }
-            var newPw by remember { mutableStateOf("") }
             InfoLine("Password protection", if (hasPw) "On" else "Off", if (hasPw) c.success else c.warning)
             Text("The file holds your location history and pay details. A password locks it before it leaves the phone. Keep the password safe: without it the file can't be restored.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -401,10 +411,14 @@ internal fun BackupStep() {
             }) else SoftGhostButton("Set a backup password", { newPw = ""; pwOpen = true })
             if (pwOpen) AlertDialog(
                 onDismissRequest = { pwOpen = false },
-                title = { Text("Backup password") },
+                title = { Text("Protect your backup?") },
                 text = {
-                    OutlinedTextField(newPw, { newPw = it }, singleLine = true, label = { Text("Password (6+ characters)") },
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("The file holds your location history and pay details. A password locks it before it leaves the phone. Keep it safe: without it the file can't be restored.",
+                            style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                        OutlinedTextField(newPw, { newPw = it }, singleLine = true, label = { Text("Password (6+ characters)") },
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    }
                 },
                 confirmButton = {
                     TextButton(enabled = newPw.length >= 6, onClick = {
@@ -413,7 +427,7 @@ internal fun BackupStep() {
                         Toast.makeText(ctx, if (ok) "Backup now locked with your password" else "Password set \u2014 the next backup will use it", Toast.LENGTH_LONG).show()
                     }) { Text("Save") }
                 },
-                dismissButton = { TextButton(onClick = { pwOpen = false }) { Text("Cancel") } },
+                dismissButton = { TextButton(onClick = { pwOpen = false }) { Text("Not now") } },
                 shape = RoundedCornerShape(28.dp), containerColor = c.card,
             )
         }

@@ -188,8 +188,8 @@ fun HistoryScreen() {
                 }
             }
             item {
-                val (d, sum, ev) = remember(selected, st.today, st.status) { dayData(selected) }
-                key(selected) { DayCard(d, sum, ev, expandedByDefault = true) }
+                val dd = rememberInBackground(selected, st.today, st.status) { dayData(selected) }
+                dd?.let { (d, sum, ev) -> key(d) { DayCard(d, sum, ev, expandedByDefault = true) } }
             }
             item {
                 var pastOpen by remember { mutableStateOf(false) }

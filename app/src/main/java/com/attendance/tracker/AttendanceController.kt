@@ -744,12 +744,12 @@ object AttendanceController {
             }
         }
         // Monthly summary from the 1st (9 AM) for last month; still sent up to the 5th if the phone was off or the app idle on the 1st.
-        if (now.dayOfMonth in 1..5 && minOfDay >= com.attendance.tracker.core.Rules.MONTHLY_SUMMARY_FROM_MIN && settings.remindMonthly) {
+        if (com.attendance.tracker.core.ReminderRules.monthlySummaryDue(now.dayOfMonth, minOfDay, com.attendance.tracker.core.Rules.MONTHLY_SUMMARY_FROM_MIN) && settings.remindMonthly) {
             val last = java.time.YearMonth.from(now).minusMonths(1)
             if (!settings.seen("monthly_$last")) runLogged("monthly summary") { monthlySummary(last); settings.firstTime("monthly_$last") }
         }
         // Pay check, a few days into the month: once the salary has probably arrived, ask for the credited amount.
-        if (now.dayOfMonth in 3..10 && minOfDay >= com.attendance.tracker.core.Rules.MONTHLY_SUMMARY_FROM_MIN && settings.remindMonthly) {
+        if (com.attendance.tracker.core.ReminderRules.payCheckDue(now.dayOfMonth, minOfDay, com.attendance.tracker.core.Rules.MONTHLY_SUMMARY_FROM_MIN) && settings.remindMonthly) {
             val prev = java.time.YearMonth.from(now).minusMonths(1)
             if (settings.creditedPay[prev.toString()] == null && settings.salaryRulesFor(prev).monthlyGross > 0 && !settings.seen("paycheck_$prev")) {
                 // The report is heavy: build it off the caller's thread, and only mark the reminder as sent once it really was.
@@ -771,7 +771,7 @@ object AttendanceController {
             }
         }
         // Weekly report: Saturday evening (or Sunday if Saturday was missed).
-        if ((now.dayOfWeek == java.time.DayOfWeek.SATURDAY && minOfDay >= settings.weeklyReportFromMin) || now.dayOfWeek == java.time.DayOfWeek.SUNDAY) {
+        if (com.attendance.tracker.core.ReminderRules.weeklyReportDue(now.dayOfWeek, minOfDay, settings.weeklyReportFromMin)) {
             val wk = now.toLocalDate().with(java.time.DayOfWeek.MONDAY).toString()
             if (settings.remindWeekly && !settings.seen("weekly_$wk")) runLogged("weekly report") { weeklyReport(now.toLocalDate()); settings.firstTime("weekly_$wk") }
         }

@@ -135,7 +135,7 @@ fun PermissionDialog(day: LocalDate, onDismiss: () -> Unit) {
         }
         // Exact minutes: type them, or nudge by 5.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MiniAction("\u2212 5") { minutes = (minutes - 5).coerceAtLeast(0) }
+            MiniAction("\u2212 5", repeatable = true) { minutes = (minutes - 5).coerceAtLeast(0) }
             OutlinedTextField(
                 value = if (minutes == 0) "" else minutes.toString(),
                 onValueChange = { v -> minutes = (v.filter { it.isDigit() }.take(3).toIntOrNull() ?: 0).coerceAtMost(left) },
@@ -143,7 +143,7 @@ fun PermissionDialog(day: LocalDate, onDismiss: () -> Unit) {
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                 textStyle = MaterialTheme.typography.titleSmall.copy(textAlign = TextAlign.Center),
             )
-            MiniAction("+ 5") { minutes = (minutes + 5).coerceAtMost(left) }
+            MiniAction("+ 5", repeatable = true) { minutes = (minutes + 5).coerceAtMost(left) }
         }
         Column(Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.accentSoft).padding(14.dp)) {
             Text("This month: ${hm(usedElsewhere + minutes)} used of ${hm(allowance)} · ${hm((left - minutes).coerceAtLeast(0))} left",
@@ -162,9 +162,9 @@ fun PermissionDialog(day: LocalDate, onDismiss: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Monthly allowance", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = c.accent)
-                MiniAction("−") { allowance = (allowance - 15).coerceAtLeast(0) }
+                MiniAction("−", repeatable = true) { allowance = (allowance - 15).coerceAtLeast(0) }
                 Text(hm(allowance), Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                MiniAction("+") { allowance = (allowance + 15).coerceAtMost(24 * 60) }
+                MiniAction("+", repeatable = true) { allowance = (allowance + 15).coerceAtMost(24 * 60) }
             }
         }
     }
@@ -295,11 +295,11 @@ fun ManualPunchDialog(initialDay: LocalDate, initialIn: Boolean = true, onDismis
 }
 
 @Composable
-fun MiniAction(label: String, onClick: () -> Unit) {
+fun MiniAction(label: String, repeatable: Boolean = false, onClick: () -> Unit) {
     val c = Soft.colors
     Text(
         label,
-        Modifier.clip(Soft.pillShape).background(c.accentSoft).pressScale(onClick)
+        Modifier.clip(Soft.pillShape).background(c.accentSoft).pressScale(repeatable, onClick)
             .defaultMinSize(minHeight = Soft.minTouch).wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 14.dp, vertical = 7.dp),
         style = MaterialTheme.typography.labelMedium, color = c.accent, maxLines = 1, softWrap = false,
     )

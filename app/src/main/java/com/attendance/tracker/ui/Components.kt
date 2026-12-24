@@ -79,9 +79,12 @@ fun SoftCard(
     Column(m.padding(padding), content = content)
 }
 
-/** Gentle press-to-shrink feedback used on tappable surfaces. */
+/** Gentle press-to-shrink feedback used on tappable surfaces. Tap with press feedback. Taps closer than 0.7 s are ignored (accidental double tap) unless [repeatable] (steppers). */
 @Composable
-fun Modifier.pressScale(onClick: () -> Unit): Modifier {
+fun Modifier.pressScale(onClick: () -> Unit): Modifier = pressScale(false, onClick)
+
+@Composable
+fun Modifier.pressScale(repeatable: Boolean, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "press")
@@ -92,7 +95,7 @@ fun Modifier.pressScale(onClick: () -> Unit): Modifier {
         .clickable(interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
             // Ignore an accidental double tap (e.g. Lunch started and ended in the same second).
             val now = android.os.SystemClock.elapsedRealtime()
-            if (now - lastTap.longValue < 700) return@clickable
+            if (!repeatable && now - lastTap.longValue < 700) return@clickable
             lastTap.longValue = now
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()

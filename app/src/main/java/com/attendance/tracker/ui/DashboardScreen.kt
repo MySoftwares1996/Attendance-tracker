@@ -1234,8 +1234,11 @@ private fun BackupNudge(onOpenSetup: () -> Unit) {
         val events = AttendanceController.db.counts()["events"] ?: 0
         val last = com.attendance.tracker.backup.BackupManager.lastBackupMs(ctx)
         val configured = com.attendance.tracker.backup.BackupManager.backupUri(ctx) != null
-        // Only once there is something worth losing.
-        if (events < 20) null else if (!configured) "none" else if (now - last > 7 * 86_400_000L) "old" else null
+        when (com.attendance.tracker.core.ReminderRules.backupNudge(events, configured, last, now)) {
+            com.attendance.tracker.core.ReminderRules.BackupNudge.NEVER -> "none"
+            com.attendance.tracker.core.ReminderRules.BackupNudge.STALE -> "old"
+            else -> null
+        }
     }
     if (state == null || now < snoozedUntil) return
     SoftCard(color = c.warningSoft, padding = 14.dp) {
