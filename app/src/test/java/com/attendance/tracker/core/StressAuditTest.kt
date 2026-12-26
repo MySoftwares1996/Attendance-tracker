@@ -7,12 +7,12 @@ import java.util.Random
 
 /**
  * Large-scale randomised checks of the pure logic with realistic dummy data (every check runs on
- * 100,000+ generated cases). Each check records the first few counter-examples, so one run lists everything wrong.
- * Runs only when STRESS=1 (the "Stress audit" workflow); the normal build skips it.
+ * thousands of generated cases). Each check records the first few counter-examples, so one run lists everything wrong.
+ * The normal build runs a 3,000-case version of each check; the "Stress audit" workflow runs 100,000 cases.
  */
 class StressAuditTest {
-    private val on = System.getenv("STRESS") == "1"
-    private val n get() = (System.getenv("STRESS_N")?.toIntOrNull() ?: 100_000)
+    private val on = true
+    private val n get() = (System.getenv("STRESS_N")?.toIntOrNull() ?: 3_000)
 
     private class Findings(val name: String) {
         val list = mutableListOf<String>(); var count = 0

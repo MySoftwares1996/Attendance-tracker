@@ -19,7 +19,7 @@ object DayDecisions {
         dow in workDays && mark?.fullDayOff != true && mark != DayMark.PRESENT && mark != DayMark.ABSENT && hasCheckIn
 
     /** Permission needed to cover a shortfall, rounded up to the next 30 minutes. */
-    fun permissionNeededMin(shortSec: Long): Int = (((shortSec + 59) / 60 + 29) / 30 * 30).toInt()
+    fun permissionNeededMin(shortSec: Long): Int = if (shortSec <= 0) 0 else (((shortSec + 59) / 60 + 29) / 30 * 30).toInt()
 
     /**
      * Seconds short of the target when you have left the office early, or null when there is nothing to ask about:
