@@ -99,8 +99,10 @@ object PayCalculator {
             if (ot > 0) add(PayLine("Overtime", ot, "%.1f h × ₹%.0f".format(overtimeSec / 3600.0, r.overtimeRatePerHour)))
             r.otherEarnings.filter { it.second > 0 }.forEach { add(PayLine(it.first, it.second)) }
         }
-        val lopAbsent = if (r.deductAbsent) r2(absentDays * perDay) else 0.0
-        val lopHalf = if (r.deductHalfDay) r2(halfDays * perDay / 2) else 0.0
+        // Loss of pay can never take more than the pay itself, even if the counts passed in are impossible (more absent days than working days).
+        val lopCap = lopBase(r)
+        val lopAbsent = if (r.deductAbsent) minOf(r2(absentDays * perDay), lopCap) else 0.0
+        val lopHalf = if (r.deductHalfDay) minOf(r2(halfDays * perDay / 2), lopCap - lopAbsent).coerceAtLeast(0.0) else 0.0
         val paidFraction = if (r.monthlyGross > 0) ((r.monthlyGross - lopAbsent - lopHalf) / r.monthlyGross).coerceIn(0.0, 1.0) else 0.0
         val basicEarned = r.monthlyGross * r.basicPercent / 100 * paidFraction
         val pfBase = if (r.pfCapOn) minOf(basicEarned, r.pfCapBasic) else basicEarned

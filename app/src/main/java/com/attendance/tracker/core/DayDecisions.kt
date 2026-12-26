@@ -49,7 +49,7 @@ object DayDecisions {
         var total = 0L
         var open: Long? = null
         for ((isStart, t) in log) {
-            if (isStart) open = t else { open?.let { total += (t - it) / 1000 }; open = null }
+            if (isStart) open = t else { open?.let { total += ((t - it) / 1000).coerceAtLeast(0) }; open = null } // a clock change must never make lunch negative
         }
         if (activeStartMs != null && activeStartMs in dayFromMs until dayToMs) total += ((nowMs - activeStartMs) / 1000).coerceAtLeast(0)
         return total

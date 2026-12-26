@@ -57,6 +57,16 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
     var presence: Presence = initial
         private set
 
+    /** When the last IN / OUT was stamped: the next one is never stamped earlier than this. */
+    private var lastTransitionMs = Long.MIN_VALUE
+
+    /** A punch time that never runs backwards past the previous punch, and never into the future of [sampleMs]. */
+    private fun stamp(at: Long, sampleMs: Long): Long {
+        val v = maxOf(at, minOf(lastTransitionMs, sampleMs))
+        lastTransitionMs = v
+        return v
+    }
+
     private var candidate: Presence? = null
     private var candidateCount = 0
     private var candidateSinceMs = 0L
@@ -97,7 +107,7 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         if (!confirmed) return Result.Accepted(Zone.OUTSIDE, GeoMath.distanceM(s.lat, s.lng, office.lat, office.lng), edge, null, null)
         val last = lastAccepted
         // Only back-date to the last good reading if it was recent; after a long silence it says nothing about when you left.
-        val at = last?.timeMs?.takeIf { it <= coarseFirstMs && coarseFirstMs - it <= COARSE_BACKDATE_MAX_MS } ?: coarseFirstMs
+        val at = stamp(last?.timeMs?.takeIf { it <= coarseFirstMs && coarseFirstMs - it <= COARSE_BACKDATE_MAX_MS } ?: coarseFirstMs, s.timeMs)
         val t = Transition(presence, Presence.OUTSIDE, at, null, ((coarseFirstMs - at) / 1000).coerceAtLeast(0), byCoarse = true)
         presence = Presence.OUTSIDE
         candidate = null; candidateCount = 0; lastGate = null
@@ -111,6 +121,7 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
     private var sustainCount = 0
 
     fun reset(p: Presence) {
+        lastTransitionMs = Long.MIN_VALUE
         sustainDir = null; sustainSinceMs = 0L; sustainCount = 0
         presence = p
         candidate = null
@@ -182,7 +193,7 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
         if (presence == Presence.INSIDE && edge - s.accuracyM >= FAR_OUT_M) {
             val travelMs = (edge / TRAVEL_MPS * 1000).toLong()
             val lastInside = prevSample?.takeIf { office.edgeDistanceM(it.lat, it.lng) <= 0 }?.timeMs
-            val at = maxOf(lastInside ?: Long.MIN_VALUE, s.timeMs - travelMs).coerceAtMost(s.timeMs)
+            val at = stamp(maxOf(lastInside ?: Long.MIN_VALUE, s.timeMs - travelMs).coerceAtMost(s.timeMs), s.timeMs)
             val t = Transition(presence, Presence.OUTSIDE, at, null, ((s.timeMs - at) / 1000).coerceAtLeast(0))
             presence = Presence.OUTSIDE
             candidate = null; candidateCount = 0; lastGate = null
@@ -266,6 +277,7 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
                         }
                     }
                     val gap = ((candidateSinceMs - candidatePrevMs) / 1000).coerceAtLeast(0)
+                    at = stamp(at, s.timeMs)
                     transition = Transition(presence, zonePresence, at, usedGate, gap, byGate, gateFromPath = pathGate != null, timedByPath = byPath)
                     presence = zonePresence
                     candidate = null; candidateCount = 0
@@ -284,7 +296,7 @@ class PresenceEngine(initial: Presence = Presence.UNKNOWN) {
             sustainCount++
             val (needCount, needMs) = if (centreDir == Presence.OUTSIDE) SUSTAIN_OUT_READINGS to SUSTAIN_OUT_MS else SUSTAIN_IN_READINGS to SUSTAIN_IN_MS
             if (sustainCount >= needCount && s.timeMs - sustainSinceMs >= needMs && !(centreDir == Presence.OUTSIDE && presence != Presence.INSIDE)) {
-                transition = Transition(presence, centreDir, sustainSinceMs, null, 0, false, bySustained = true)
+                transition = Transition(presence, centreDir, stamp(sustainSinceMs, s.timeMs), null, 0, false, bySustained = true)
                 presence = centreDir
                 candidate = null; candidateCount = 0; lastGate = null
                 sustainDir = null; sustainCount = 0

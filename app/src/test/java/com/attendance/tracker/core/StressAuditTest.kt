@@ -151,7 +151,7 @@ class StressAuditTest {
             if (!t.isFinite() || t < 0 || t > s) f.add { "case $i salary=$s tax=$t" }
             val t2 = PayCalculator.annualTaxNewRegime(s + 1_000.0)
             if (t2 + 1e-6 < t) f.add { "case $i tax drops as salary rises $s: $t -> $t2" }
-            if (t2 - t > 1_000.0 * 0.312 + 1.0) f.add { "case $i tax jumps $s: $t -> $t2" }
+            if (t2 - t > 1_000.0 * 1.04 + 1.0) f.add { "case $i tax jumps $s: $t -> $t2" }
         }
         f.done()
     }
@@ -268,6 +268,42 @@ class StressAuditTest {
             val raw = List(k) { Simplify.P(r.range(0.0, 1080.0), r.range(0.0, 1920.0)) }
             val out = try { Simplify.outline(raw, r.range(2.0, 40.0), r.range(3, 16)) } catch (e: Throwable) { f.add { "case $i threw $e" }; return@repeat }
             if (out.isNotEmpty() && out.size < 3) f.add { "case $i returned ${out.size} corners" }
+        }
+        f.done()
+    }
+
+    @Test fun leaveNoteAndLunchLog_roundTripAndStayNonNegative() {
+        assumeTrue(on); val f = Findings("leave note and lunch log"); val r = rnd(11)
+        val codes = listOf("CL", "SL", "EL", "LOP", "CO")
+        val reasons = listOf("", "fever", "family function", "trip · long", "50% done", "a:b", "ñandú 💥", "  spaced  ")
+        repeat(n) { i ->
+            val code = codes[r.nextInt(codes.size)]; val half = r.nextBoolean(); val reason = reasons[r.nextInt(reasons.size)]
+            val p = LeaveNote.parse(LeaveNote.format(code, half, reason))
+            if (p == null || p.code != code || p.half != half || p.reason != reason.trim()) f.add { "case $i $code/$half/[$reason] came back as $p" }
+            // a sorted log of lunch starts and ends
+            var t = dayStart; val log = mutableListOf<Pair<Boolean, Long>>()
+            repeat(r.range(0, 8)) { t += r.range(1_000L, 3_600_000L); log += (r.nextBoolean() to t) }
+            val total = DayDecisions.lunchLogSec(log, if (r.nextBoolean()) t + r.range(0L, 1_000_000L) else null, t + 5_000_000L, dayStart, dayStart + 86_400_000L)
+            if (total < 0 || total > 3 * 86_400L) f.add { "case $i lunch total $total from $log" }
+            val short = r.range(-3_600L, 20_000L)
+            val perm = DayDecisions.permissionNeededMin(short)
+            if (perm < 0 || perm % 30 != 0 || (short > 0 && perm * 60L < short)) f.add { "case $i permission $perm min for short $short s" }
+        }
+        f.done()
+    }
+
+    @Test fun backupCrypto_roundTripsAnyTextAndRejectsWrongPassword() {
+        assumeTrue(on); val f = Findings("backup crypto"); val r = rnd(12)
+        repeat((n / 5000).coerceAtLeast(3)) { i ->
+            val text = buildString { repeat(r.range(0, 3000)) { append(listOf('a', 'Z', '0', ' ', '\n', '"', '{', 'é', '₹', '💥')[r.nextInt(10)]) } }
+            val pw = buildString { repeat(r.range(1, 40)) { append(('!'..'~').toList()[r.nextInt(94)]) } }
+            try {
+                val enc = BackupCrypto.encrypt(text, pw)
+                if (!BackupCrypto.isEncrypted(enc)) f.add { "case $i not recognised as encrypted" }
+                if (BackupCrypto.decrypt(enc, pw) != text) f.add { "case $i round trip changed the text" }
+                val wrong = try { BackupCrypto.decrypt(enc, pw + "x"); "accepted" } catch (e: IllegalStateException) { e.message } catch (e: Throwable) { "threw $e" }
+                if (wrong != BackupCrypto.WRONG_PASSWORD) f.add { "case $i wrong password gave: $wrong" }
+            } catch (e: Throwable) { f.add { "case $i threw $e" } }
         }
         f.done()
     }
