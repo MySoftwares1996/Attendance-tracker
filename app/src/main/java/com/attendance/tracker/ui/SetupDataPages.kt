@@ -130,10 +130,10 @@ internal fun ResetStep(onWholeReset: () -> Unit) {
 
     StepTitle("Reset", "Remove test records, or start the app over.")
 
+    SettingsSection("Clear attendance records")
     SoftCard {
-        CardHeader(rememberVectorPainter(Icons.Filled.Delete), "Clear attendance records", "Keeps your office, gates and hours",
-            c.warning, c.warningSoft)
-        Spacer(Modifier.height(14.dp))
+        Text("Keeps your office, gates and hours", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        Spacer(Modifier.height(12.dp))
         Choices(listOf("All" to 0, "Before today" to 1, "Dates" to 2), mode) { mode = it }
         if (mode == 2) {
             Spacer(Modifier.height(10.dp))
@@ -166,8 +166,10 @@ internal fun ResetStep(onWholeReset: () -> Unit) {
             colors = c.warning.copy(alpha = 0.85f) to c.warning, icon = rememberVectorPainter(Icons.Filled.Delete))
     }
 
+    SettingsSection("Reset the whole app")
     SoftCard {
-        CardHeader(rememberVectorPainter(Icons.Filled.Delete), "Reset the whole app", "Records and setup", c.danger, c.dangerSoft)
+        Text("Records and setup", style = MaterialTheme.typography.bodySmall, color = Soft.colors.textSecondary)
+        Spacer(Modifier.height(8.dp))
         Spacer(Modifier.height(10.dp))
         Text("Deletes all ${allStats.first} punches and your office map, gates and hours. Tracking stops and setup starts again from step 1. App permissions stay.",
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
@@ -379,8 +381,10 @@ internal fun BackupStep() {
     ) { u -> if (u != null) restoreUri = u }
 
     StepTitle("Backup", "Keep your attendance history, office map and gates safe.")
+    SettingsSection("Backup file on Google Drive")
     SoftCard {
-        CardHeader(painterResource(R.drawable.ic_shield), "Backup file on Google Drive", "Updated a minute after every change", c.success, c.successSoft)
+        Text("Updated a minute after every change", style = MaterialTheme.typography.bodySmall, color = Soft.colors.textSecondary)
+        Spacer(Modifier.height(8.dp))
         Spacer(Modifier.height(12.dp))
         if (uri == null) {
             Text("Tap below, choose Google Drive in the file picker, pick a folder and tap Save.",
@@ -439,8 +443,8 @@ internal fun BackupStep() {
     }
     var copies by remember { mutableStateOf(bm.localCopies(ctx)) }
     var restoreFile by remember { mutableStateOf<java.io.File?>(null) }
+    SettingsSection("Restore")
     SoftCard {
-        CardHeader(painterResource(R.drawable.ic_system_update), "Restore")
         Spacer(Modifier.height(10.dp))
         Text("Pick your backup file (e.g. from Google Drive). It's fully checked first; nothing changes unless it's complete, " +
             "and a copy of the current data is saved on the phone so you can undo.",
@@ -473,8 +477,10 @@ internal fun BackupStep() {
             SoftGhostButton("Undo last restore", { restoreFile = f })
         }
     }
+    SettingsSection("On-phone copies")
     SoftCard {
-        CardHeader(painterResource(R.drawable.ic_shield), "On-phone copies", "Daily, and before every restore or reset", c.success, c.successSoft)
+        Text("Daily, and before every restore or reset", style = MaterialTheme.typography.bodySmall, color = Soft.colors.textSecondary)
+        Spacer(Modifier.height(8.dp))
         Spacer(Modifier.height(6.dp))
         if (copies.isEmpty()) Text("The first copy is made automatically within a minute of any change.",
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
