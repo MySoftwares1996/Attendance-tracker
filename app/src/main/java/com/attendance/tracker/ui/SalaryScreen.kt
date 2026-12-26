@@ -352,18 +352,19 @@ private fun AttendanceBasis(r: MonthReport) {
 private fun LineItem(open: Boolean, onToggle: () -> Unit, title: String, amount: String, hint: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = Soft.colors
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale(onToggle).padding(vertical = 12.dp, horizontal = 4.dp),
+        Box(Modifier.padding(start = 12.dp).fillMaxWidth().height(0.5.dp).background(c.hairline))
+        Row(Modifier.fillMaxWidth().rowPress(onToggle).padding(vertical = 12.dp, horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
                 if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
-            Text(amount, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
+            Text(amount, style = MaterialTheme.typography.bodyLarge, color = if (open) c.accent else c.textSecondary)
             Spacer(Modifier.width(8.dp))
-            Text(if (open) "\u25B4" else "\u25BE", color = c.accent)
+            Text(if (open) "\u25B4" else "\u203A", color = c.textSecondary.copy(alpha = 0.55f), style = MaterialTheme.typography.titleMedium)
         }
-        if (open) Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
+        if (open) Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 12.dp).clip(RoundedCornerShape(18.dp)).background(c.cardMuted).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
 }
 
@@ -408,10 +409,9 @@ private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, s
     }
     fun vis(k: String) = inUse(k) || open == k
     fun amt(vararg prefixes: String): Double = slip?.let { p -> (p.earnings + p.deductions).filter { l -> prefixes.any { l.label.startsWith(it) } }.sumOf { it.amount } } ?: 0.0
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SoftCard {
-            CardHeader(painterResource(R.drawable.ic_rupee), "Earnings", "Tap a line to fill it in", c.success, c.successSoft)
-            Spacer(Modifier.height(4.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsSection("Earnings")
+        SoftCard(padding = 4.dp) {
             LineItem(open == "salary", toggle("salary"), if (r.employerPfInSalary) "CTC (monthly)" else "Gross salary", rs(r.monthlyGross)) {
                 MoneyField(if (r.employerPfInSalary) "Monthly CTC (salary before all deductions)" else "Monthly gross salary", r.monthlyGross) { save(r.copy(monthlyGross = it)) }
                 if (r.employerPfInSalary) Text("Employer PF, employee PF, PT and insurance are all taken from this CTC.",
@@ -431,9 +431,8 @@ private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, s
             AddLines(listOf("overtime" to "Overtime", "otherEarn" to "Other earnings").filter { !vis(it.first) }) { open = it }
         }
 
-        SoftCard {
-            CardHeader(painterResource(R.drawable.ic_shield), "Deductions", "Tap a line to fill it in", c.danger, c.dangerSoft)
-            Spacer(Modifier.height(4.dp))
+        SettingsSection("Deductions")
+        SoftCard(padding = 4.dp) {
             if (vis("pf")) LineItem(open == "pf", toggle("pf"), "Provident Fund (PF)", if (r.pfEnabled) rs(amt("Provident")) else "Off",
                 hint = if (r.pfEnabled) "Employee share" + if (r.employerPfInSalary) " \u00b7 employer share ${rs(amt("Employer PF"))} also from CTC" else "" else null) {
                 SoftSwitchRow("Provident Fund (PF)", "Employee share, % of basic", r.pfEnabled) { save(r.copy(pfEnabled = it)) }
@@ -444,15 +443,8 @@ private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, s
                     }
                     Text("PF calculated on basic up to", style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
                     val capSel = if (!r.pfCapOn) 0.0 else r.pfCapBasic
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0.0 to "No limit", 15_000.0 to "\u20B9 15,000", 25_000.0 to "\u20B9 25,000").forEach { (v, label) ->
-                            val sel = capSel == v
-                            Box(Modifier.weight(1f).height(46.dp).clip(Soft.tileShape).background(if (sel) c.accent else c.cardMuted)
-                                .pressScale { save(if (v == 0.0) r.copy(pfCapOn = false) else r.copy(pfCapOn = true, pfCapBasic = v)) },
-                                contentAlignment = Alignment.Center) {
-                                Text(label, color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
+                    Segmented(listOf("No limit" to 0.0, "\u20B9 15,000" to 15_000.0, "\u20B9 25,000" to 25_000.0), capSel) { v ->
+                        save(if (v == 0.0) r.copy(pfCapOn = false) else r.copy(pfCapOn = true, pfCapBasic = v))
                     }
                     Text(if (r.pfCapOn) "Max PF %s / month (%.0f%% of \u20B9 %,.0f)".format(rs(r.pfCapBasic * r.pfPercent / 100), r.pfPercent, r.pfCapBasic)
                         else "PF on your full basic, no ceiling", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -482,16 +474,8 @@ private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, s
                 SoftSwitchRow("Absent days", "Working day with no punches and no leave mark", r.deductAbsent) { save(r.copy(deductAbsent = it)) }
                 SoftSwitchRow("Half days", "Half a day's pay", r.deductHalfDay) { save(r.copy(deductHalfDay = it)) }
                 Text("One day's pay =", style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("working" to "\u00f7 working\ndays", "30" to "\u00f7 30", "calendar" to "\u00f7 days in\nmonth", "26" to "\u00f7 26").forEach { (v, label) ->
-                        val sel = r.dayBasis == v
-                        Box(Modifier.weight(1f).height(52.dp).clip(Soft.tileShape).background(if (sel) c.accent else c.cardMuted).pressScale { save(r.copy(dayBasis = v)) },
-                            contentAlignment = Alignment.Center) {
-                            Text(label, color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
-                        }
-                    }
-                }
-                Text("Pick the one your payslip uses. Many companies use \u00f7 30. Leave, sick leave, WFH and holidays are paid.",
+                Segmented(listOf("Working" to "working", "\u00f7 30" to "30", "Calendar" to "calendar", "\u00f7 26" to "26"), r.dayBasis) { save(r.copy(dayBasis = it)) }
+                Text("Working = \u00f7 working days, Calendar = \u00f7 days in the month. Pick the one your payslip uses. Many companies use \u00f7 30. Leave, sick leave, WFH and holidays are paid.",
                     style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
             if (vis("loan")) LineItem(open == "loan", toggle("loan"), "Loan / salary advance", rs(r.loanEmi), hint = "Per month") {
@@ -525,10 +509,10 @@ private fun NumberField(label: String, value: Double, unit: String, prefix: Bool
         prefix = if (prefix) unitText else null,
         suffix = if (!prefix) unitText else null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = c.accent, unfocusedBorderColor = Color.Transparent,
-            focusedContainerColor = c.card, unfocusedContainerColor = c.cardMuted, cursorColor = c.accent,
+            focusedContainerColor = c.card, unfocusedContainerColor = c.card, cursorColor = c.accent,
         ),
         modifier = Modifier.fillMaxWidth(),
     )
