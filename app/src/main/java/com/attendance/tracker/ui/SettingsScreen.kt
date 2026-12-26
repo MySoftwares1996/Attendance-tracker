@@ -1,5 +1,8 @@
 package com.attendance.tracker.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import android.app.TimePickerDialog
 import android.content.Context
 import android.widget.Toast
@@ -30,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.shadow
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -313,12 +317,11 @@ internal fun WizardHeader(step: Int, total: Int) {
 internal fun BackRow(onBack: () -> Unit) {
     val c = Soft.colors
     Row(
-        Modifier.clip(Soft.pillShape).pressScale(onBack).padding(vertical = 8.dp, horizontal = 4.dp),
+        Modifier.clip(Soft.pillShape).pressScale(onBack).defaultMinSize(minHeight = Soft.minTouch).padding(end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.ArrowBack), null, tint = c.accent, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Back", style = MaterialTheme.typography.labelLarge, color = c.accent)
+        Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowLeft), null, tint = c.accent, modifier = Modifier.size(32.dp))
+        Text("Settings", style = MaterialTheme.typography.bodyLarge, color = c.accent)
     }
 }
 
@@ -326,16 +329,16 @@ internal fun BackRow(onBack: () -> Unit) {
 internal fun StepTitle(title: String, subtitle: String) {
     val c = Soft.colors
     Column(Modifier.padding(start = 4.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
-        Spacer(Modifier.height(4.dp))
-        Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
+        Text(title, style = MaterialTheme.typography.displaySmall.copy(fontSize = 32.sp), color = c.textPrimary)
+        Spacer(Modifier.height(2.dp))
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
     }
 }
 
 // ───────────────────────────── summary ─────────────────────────────
 
 @Composable
-internal fun Divider() = Box(Modifier.padding(start = 66.dp).fillMaxWidth().height(1.dp).background(Soft.colors.hairline))
+internal fun Divider() = Box(Modifier.padding(start = 66.dp).fillMaxWidth().height(0.5.dp).background(Soft.colors.hairline))
 
 internal fun sizeLabel(r: Double) = when {
     r <= 60 -> "Small (${r.toInt()} m)"
@@ -688,20 +691,27 @@ internal fun RoundIcon(icon: Painter, desc: String, onClick: () -> Unit) {
 
 // ───────────────────────────── small controls ─────────────────────────────
 
-/** Row of big tappable choices; the selected one is filled. */
+/** One segmented control: a soft grey track with a white raised thumb under the selected choice. */
 @Composable
 internal fun <T> Choices(options: List<Pair<String, T>>, selected: T, onSelect: (T) -> Unit) {
     val c = Soft.colors
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val dark = c.card.luminance() < 0.5f
+    val tall = options.any { it.first.contains('\n') }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.cardMuted).padding(3.dp)) {
         options.forEach { (label, value) ->
             val sel = value == selected
-            val bg = animatedColor(if (sel) c.accent else c.cardMuted, "choiceBg")
-            val fg = animatedColor(if (sel) Color.White else c.textPrimary, "choiceFg")
+            val thumb = animatedColor(if (sel) (if (dark) Color(0xFF636366) else Color.White) else Color.Transparent, "choiceBg")
             Box(
-                Modifier.weight(1f).height(if (label.contains('\n')) 64.dp else 48.dp).clip(Soft.tileShape).background(bg)
+                Modifier.weight(1f).height(if (tall) 60.dp else 42.dp)
+                    .then(if (sel) Modifier.shadow(2.dp, RoundedCornerShape(13.dp)) else Modifier)
+                    .clip(RoundedCornerShape(13.dp)).background(thumb)
                     .pressScale { onSelect(value) },
                 contentAlignment = Alignment.Center,
-            ) { Text(label, color = fg, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
+            ) {
+                Text(label, color = c.textPrimary, style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (sel) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium,
+                    textAlign = TextAlign.Center, maxLines = 2)
+            }
         }
     }
 }

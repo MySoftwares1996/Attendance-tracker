@@ -1,5 +1,7 @@
 package com.attendance.tracker.ui
 
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.wrapContentHeight
 import android.app.TimePickerDialog
 import android.content.Context
 import android.widget.Toast
@@ -239,9 +241,12 @@ private fun clock12Min(m: Int) = "%d:%02d %s".format(if ((m / 60) % 12 == 0) 12 
 private fun TimeRow(label: String, minutes: Int, onPicked: (Int) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Soft.colors.textSecondary)
-        androidx.compose.material3.TextButton(onClick = {
-            android.app.TimePickerDialog(ctx, { _, h, m -> onPicked(h * 60 + m) }, minutes / 60, minutes % 60, false).show()
-        }) { Text(clock12Min(minutes)) }
+        Text(label, Modifier.weight(1f).padding(end = 10.dp), style = MaterialTheme.typography.bodyMedium, color = Soft.colors.textPrimary)
+        Text(clock12Min(minutes),
+            Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(Soft.colors.cardMuted)
+                .pressScale { android.app.TimePickerDialog(ctx, { _, h, m -> onPicked(h * 60 + m) }, minutes / 60, minutes % 60, false).show() }
+                .defaultMinSize(minHeight = Soft.minTouch).wrapContentHeight(Alignment.CenterVertically)
+                .padding(horizontal = 14.dp),
+            style = MaterialTheme.typography.labelLarge, color = Soft.colors.accent)
     }
 }

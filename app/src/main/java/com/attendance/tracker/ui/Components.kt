@@ -181,7 +181,7 @@ fun SoftGhostButton(
 @Composable
 fun IconBubble(icon: Painter, tint: Color, background: Color, size: Dp = 40.dp) {
     Box(
-        Modifier.size(size).clip(CircleShape).background(background),
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(background),
         contentAlignment = Alignment.Center
     ) { Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.5f)) }
 }
