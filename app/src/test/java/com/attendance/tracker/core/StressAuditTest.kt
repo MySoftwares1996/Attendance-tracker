@@ -295,7 +295,7 @@ class StressAuditTest {
     @Test fun backupCrypto_roundTripsAnyTextAndRejectsWrongPassword() {
         assumeTrue(on); val f = Findings("backup crypto"); val r = rnd(12)
         repeat((n / 5000).coerceAtLeast(3)) { i ->
-            val text = buildString { repeat(r.range(0, 3000)) { append(listOf('a', 'Z', '0', ' ', '\n', '"', '{', 'é', '₹', '💥')[r.nextInt(10)]) } }
+            val text = buildString { repeat(r.range(0, 3000)) { append(listOf("a", "Z", "0", " ", "\n", "\"", "{", "é", "₹", "💥")[r.nextInt(10)]) } }
             val pw = buildString { repeat(r.range(1, 40)) { append(('!'..'~').toList()[r.nextInt(94)]) } }
             try {
                 val enc = BackupCrypto.encrypt(text, pw)
