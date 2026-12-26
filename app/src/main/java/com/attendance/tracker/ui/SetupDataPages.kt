@@ -299,7 +299,9 @@ internal fun HealthStep(open: (Page) -> Unit) {
         }
     }
     r?.let { rep ->
-        SoftCard(padding = 12.dp) {
+        SettingsSection("Checks")
+        SoftCard(padding = 4.dp) {
+            var firstRow = true
             rep.checks.sortedBy { it.level.ordinal.let { o -> listOf(3, 1, 0, 2)[o] } }.forEach { ch ->
                 val (sym, col) = when (ch.level) {
                     com.attendance.tracker.health.Level.OK -> "\u2713" to c.success
@@ -307,8 +309,10 @@ internal fun HealthStep(open: (Page) -> Unit) {
                     com.attendance.tracker.health.Level.FAIL -> "\u2715" to c.danger
                     com.attendance.tracker.health.Level.TIP -> "i" to c.accent
                 }
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(26.dp).clip(CircleShape).background(col), contentAlignment = Alignment.Center) {
+                if (!firstRow) RowLine()
+                firstRow = false
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(col), contentAlignment = Alignment.Center) {
                         Text(sym, color = Color.White, style = MaterialTheme.typography.labelLarge)
                     }
                     Spacer(Modifier.width(12.dp))
@@ -327,11 +331,12 @@ internal fun HealthStep(open: (Page) -> Unit) {
                                 AttendanceController.settings.liveUpdates = v
                                 TrackingService.refreshNotification(ctx); tick++
                             }
-                        }, colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = c.success))
+                        }, colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Color(0xFF34C759), checkedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent,
+                            uncheckedTrackColor = c.cardMuted, uncheckedThumbColor = Color.White))
                     } else if (f != null && ch.level != com.attendance.tracker.health.Level.OK) {
                         Spacer(Modifier.width(8.dp))
-                        Text(if (f == com.attendance.tracker.health.Fix.ACK_GAPS) "Got it" else "Fix", Modifier.clip(Soft.pillShape).background(col).pressScale { fix(f) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                            color = Color.White, style = MaterialTheme.typography.labelMedium)
+                        Text(if (f == com.attendance.tracker.health.Fix.ACK_GAPS) "Got it" else "Fix", Modifier.clip(Soft.pillShape).background(col.copy(alpha = 0.15f)).pressScale { fix(f) }.padding(horizontal = 14.dp, vertical = 7.dp),
+                            color = col, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }

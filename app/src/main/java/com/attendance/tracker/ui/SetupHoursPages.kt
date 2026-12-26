@@ -191,19 +191,19 @@ internal fun HolidaysStep() {
     fun changed() { tick++; AttendanceController.refresh(); com.attendance.tracker.service.CalendarSync.syncSoon(ctx) }
 
     StepTitle("Holidays", "These days count as days off \u2014 never absent.")
-    SoftCard {
-        CardHeader(rememberVectorPainter(Icons.Filled.DateRange), "Fixed public holidays")
-        Spacer(Modifier.height(6.dp))
-        SoftSwitchRow("National holidays", "26 Jan Republic Day \u00b7 15 Aug Independence Day \u00b7 2 Oct Gandhi Jayanti", national) { national = it; st.holNational = it; changed() }
-        SoftSwitchRow("New Year (1 Jan)", null, newYear) { newYear = it; st.holNewYear = it; changed() }
-        SoftSwitchRow("May Day (1 May)", null, mayDay) { mayDay = it; st.holMayDay = it; changed() }
-        SoftSwitchRow("Christmas (25 Dec)", null, xmas) { xmas = it; st.holChristmas = it; changed() }
-        Text("Festivals like Pongal, Diwali, Holi or Eid fall on different dates each year \u2014 add them below from your company's list.",
-            style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+    Panel("Fixed public holidays") {
+        SwitchItem("National holidays", "26 Jan Republic Day \u00b7 15 Aug Independence Day \u00b7 2 Oct Gandhi Jayanti", national) { national = it; st.holNational = it; changed() }
+        RowLine()
+        SwitchItem("New Year (1 Jan)", null, newYear) { newYear = it; st.holNewYear = it; changed() }
+        RowLine()
+        SwitchItem("May Day (1 May)", null, mayDay) { mayDay = it; st.holMayDay = it; changed() }
+        RowLine()
+        SwitchItem("Christmas (25 Dec)", null, xmas) { xmas = it; st.holChristmas = it; changed() }
     }
+    Text("Festivals like Pongal, Diwali, Holi or Eid fall on different dates each year \u2014 add them below from your company's list.",
+        Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+    SettingsSection("Add a holiday")
     SoftCard {
-        CardHeader(rememberVectorPainter(Icons.Filled.Add), "Add a holiday")
-        Spacer(Modifier.height(10.dp))
         SoftField("Name (e.g. Pongal)", addName, keyboard = KeyboardType.Text) { addName = it }
         Spacer(Modifier.height(10.dp))
         SoftButton("Pick date & add", {
@@ -216,13 +216,14 @@ internal fun HolidaysStep() {
             }, now.year, now.monthValue - 1, now.dayOfMonth).show()
         }, icon = rememberVectorPainter(Icons.Filled.DateRange))
     }
+    SettingsSection("Paste your company's list")
     SoftCard {
-        CardHeader(rememberVectorPainter(Icons.Filled.Edit), "Paste your company's list", "One per line, e.g. 14-01-2027 Pongal")
+        Text("One per line, e.g. 14-01-2027 Pongal", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         Spacer(Modifier.height(10.dp))
         androidx.compose.material3.OutlinedTextField(
             value = paste, onValueChange = { paste = it }, minLines = 4, maxLines = 10,
             placeholder = { Text("14-01-2027 Pongal\n29-10-2027 Diwali\n2027-03-22 Holi") },
-            shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(10.dp))
         val holFile = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -251,10 +252,10 @@ internal fun HolidaysStep() {
             }
         })
     }
-    if (custom.isNotEmpty()) SoftCard(padding = 12.dp) {
-        Text("Your holidays", Modifier.padding(4.dp), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-        custom.forEach { (date, name) ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (custom.isNotEmpty()) Panel("Your holidays") {
+        custom.entries.forEachIndexed { i, (date, name) ->
+            if (i > 0) RowLine()
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(name, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
                     Text(runCatching { java.time.LocalDate.parse(date).format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM yyyy")) }.getOrDefault(date),
