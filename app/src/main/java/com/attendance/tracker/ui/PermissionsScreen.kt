@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -179,7 +180,7 @@ fun PermissionsScreen(status: PermissionStatus, onChanged: () -> Unit, onContinu
                 ) { Text("${status.doneCount}/${status.totalSteps}", style = MaterialTheme.typography.labelLarge, color = c.accent) }
                 Spacer(Modifier.width(16.dp))
                 Column {
-                    Text("Let's get you set up", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
+                    Text("Let's get you set up", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
                     Text(
                         "Allow these once so your attendance is always accurate.",
                         style = MaterialTheme.typography.bodyMedium, color = c.textSecondary,
@@ -228,12 +229,12 @@ private fun StepCard(
     val bubbleBg = animatedColor(if (done) c.successSoft else c.accentSoft, "stepBubble")
     val bubbleFg = animatedColor(if (done) c.success else c.accent, "stepBubbleFg")
     SoftCard(
-        modifier = Modifier.border(2.dp, border, Soft.cardShape),
+        modifier = Modifier.border(1.5.dp, border, Soft.cardShape),
         padding = 16.dp,
         onClick = if (!done && enabled) onClick else null,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(bubbleBg), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(bubbleBg), contentAlignment = Alignment.Center) {
                 AnimatedContent(done, label = "stepIcon") { d ->
                     Icon(if (d) rememberVectorPainter(Icons.Filled.Check) else icon, null, tint = bubbleFg, modifier = Modifier.size(22.dp))
                 }
@@ -241,7 +242,7 @@ private fun StepCard(
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("$number. $title", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                    Text("$number. $title", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                     if (!required) {
                         Spacer(Modifier.width(6.dp))
                         Text("recommended", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)

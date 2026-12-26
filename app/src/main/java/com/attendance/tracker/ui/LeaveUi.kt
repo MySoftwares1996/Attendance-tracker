@@ -152,10 +152,10 @@ fun LeavesCard() {
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             balance.forEach { (t, ub) ->
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(c.cardMuted).padding(10.dp)) {
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(c.cardMuted).padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Text(t.code, style = MaterialTheme.typography.labelMedium, color = c.accent)
-                    Text("${days(ub.second)} left", style = MaterialTheme.typography.titleSmall, color = if (ub.second < 0) c.danger else c.textPrimary)
-                    Text("${days(ub.first)} used", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    Text(days(ub.second), style = MaterialTheme.typography.titleLarge, color = if (ub.second < 0) c.danger else c.textPrimary)
+                    Text("left \u00b7 ${days(ub.first)} used", style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1)
                 }
             }
         }
@@ -163,10 +163,10 @@ fun LeavesCard() {
             Spacer(Modifier.height(10.dp))
             Text("Upcoming · tap to cancel", style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
             upcoming.take(10).forEach { l ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressScale {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).rowPress {
                     AttendanceController.cancelLeave(l.date); tick++
                     Toast.makeText(ctx, "Leave on ${l.date.format(lFmt)} cancelled", Toast.LENGTH_SHORT).show()
-                }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                }.padding(vertical = 9.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(l.date.format(lFmt), Modifier.width(110.dp), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
                     Text(l.type.label + (if (l.half) " (half)" else "") + (if (l.reason.isNotBlank()) " · ${l.reason}" else ""),
                         Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
