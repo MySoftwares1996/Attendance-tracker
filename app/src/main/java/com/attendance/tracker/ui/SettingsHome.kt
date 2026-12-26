@@ -57,6 +57,10 @@ import com.attendance.tracker.AttendanceController
 import com.attendance.tracker.R
 import com.attendance.tracker.data.AppSettings
 import com.attendance.tracker.health.HealthCheck
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.attendance.tracker.health.HealthReport
 import com.attendance.tracker.update.UpdateManager
 import com.attendance.tracker.update.UpdateState
@@ -76,7 +80,7 @@ private val TileTeal = Hue.Permission
 
 @Composable
 internal fun IconTile(icon: Painter, color: Color, size: Dp = 38.dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(11.dp)).background(color), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape((size.value * 0.27f).dp)).background(color), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = Color.White, modifier = Modifier.size(size * 0.53f))
     }
 }
@@ -118,12 +122,16 @@ internal fun ActionChip(label: String, danger: Boolean = false, onClick: () -> U
 @Composable
 internal fun <T> Segmented(options: List<Pair<String, T>>, selected: T, onSelect: (T) -> Unit) {
     val c = Soft.colors
-    Row(Modifier.fillMaxWidth().clip(Soft.pillShape).background(c.cardMuted).padding(3.dp)) {
+    val dark = c.card.luminance() < 0.5f
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.cardMuted).padding(3.dp)) {
         options.forEach { (label, value) ->
             val on = value == selected
-            Box(Modifier.weight(1f).clip(Soft.pillShape).background(if (on) c.accent else Color.Transparent)
+            val thumb = animatedColor(if (on) (if (dark) Color(0xFF636366) else Color.White) else Color.Transparent, "seg")
+            Box(Modifier.weight(1f).then(if (on) Modifier.shadow(2.dp, RoundedCornerShape(11.dp)) else Modifier)
+                .clip(RoundedCornerShape(11.dp)).background(thumb)
                 .pressScale { onSelect(value) }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
-                Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.textPrimary, maxLines = 1)
+                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                    color = c.textPrimary, maxLines = 1)
             }
         }
     }
@@ -135,16 +143,16 @@ internal fun <T> Segmented(options: List<Pair<String, T>>, selected: T, onSelect
 internal fun NavRow(icon: Painter, tile: Color, title: String, subtitle: String? = null, value: String? = null,
                     valueColor: Color = Soft.colors.textSecondary, titleColor: Color = Soft.colors.textPrimary, onClick: () -> Unit) {
     val c = Soft.colors
-    Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale(onClick).padding(horizontal = 12.dp, vertical = 12.dp),
+    Row(Modifier.fillMaxWidth().clip(Soft.tileShape).rowPress(onClick).padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        IconTile(icon, tile, 42.dp)
+        IconTile(icon, tile, 32.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor)
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 2)
         }
         if (value != null) { Text(value, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, color = valueColor) }
-        Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight), null, tint = c.textSecondary)
+        Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight), null, tint = c.textSecondary.copy(alpha = 0.55f), modifier = Modifier.size(22.dp))
     }
 }
 
@@ -167,7 +175,7 @@ internal fun SwitchItem(title: String, hint: String?, checked: Boolean, onChange
 }
 
 @Composable
-internal fun RowLine() = Box(Modifier.padding(start = 70.dp, end = 12.dp).fillMaxWidth().height(1.dp).background(Soft.colors.hairline))
+internal fun RowLine() = Box(Modifier.padding(start = 58.dp, end = 4.dp).fillMaxWidth().height(0.5.dp).background(Soft.colors.hairline))
 
 @Composable
 internal fun Panel(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -200,8 +208,12 @@ internal fun SettingsHome(s: AppSettings, open: (Page) -> Unit) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
     }
     OutlinedTextField(
-        query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(26.dp),
+        query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
         placeholder = { Text("Search settings") },
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = c.cardMuted, unfocusedContainerColor = c.cardMuted,
+            focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+        ),
         leadingIcon = { Icon(rememberVectorPainter(Icons.Filled.Search), null, tint = c.textSecondary) },
         trailingIcon = if (query.isNotEmpty()) ({
             Icon(rememberVectorPainter(Icons.Filled.Close), "Clear", Modifier.clip(Soft.pillShape).pressScale { query = "" }.padding(8.dp), tint = c.textSecondary)
@@ -241,26 +253,40 @@ internal fun SettingsHome(s: AppSettings, open: (Page) -> Unit) {
     // ── one status line ──
     val h = health
     val ok = (h?.problems ?: 0) == 0
-    PageHero(
-        label = "AUTO-PUNCH", value = h?.let { "${it.score}/100" } ?: "\u2026",
-        sub = when { h == null -> "Checking\u2026"; ok -> "Auto-punch is ready"; else -> "${h.problems} thing${if (h.problems == 1) "" else "s"} to fix \u00b7 tap to fix" },
-        stats = listOf("Office" to (s.office?.name?.takeIf { it.isNotBlank() } ?: "Not set"), "Gates" to "${s.office?.gates?.size ?: 0}",
-            "Net hours" to "${sc.netMinutes / 60}h ${sc.netMinutes % 60}m"),
-        from = if (h == null || ok) Color(0xFF34D3A0) else Color(0xFFFFB347), to = if (h == null || ok) Color(0xFF12A97A) else Color(0xFFF08A1C),
-        onClick = { open(Page.CHECK) },
-    )
+    val badge = if (h == null || ok) c.success else c.warning
+    SoftCard(padding = 14.dp, onClick = { open(Page.CHECK) }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(60.dp).clip(RoundedCornerShape(18.dp)).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(badge.copy(alpha = 0.85f), badge))),
+                contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(h?.score?.toString() ?: "\u2026", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("/100", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(when { h == null -> "Checking\u2026"; ok -> "Auto-punch is ready"; else -> "${h.problems} thing${if (h.problems == 1) "" else "s"} to fix" },
+                    style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                Text("${s.office?.name?.takeIf { it.isNotBlank() } ?: "No office set"} \u00b7 ${s.office?.gates?.size ?: 0} gate${if ((s.office?.gates?.size ?: 0) == 1) "" else "s"} \u00b7 ${sc.netMinutes / 60}h ${sc.netMinutes % 60}m net",
+                    style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 2)
+                if (!ok && h != null) Text("Tap to fix", style = MaterialTheme.typography.labelMedium, color = c.warning)
+            }
+            Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight), null, tint = c.textSecondary.copy(alpha = 0.55f))
+        }
+    }
 
     // ── five categories ──
     val o = s.office
     Panel {
         NavRow(painterResource(R.drawable.ic_shield), TileTeal, "Auto-punch", "Office, gates, detection and alerts",
-            value = h?.let { "${it.score}/100" }, valueColor = if (ok) c.success else c.warning) { open(Page.CAT_PUNCH) }
+            ) { open(Page.CAT_PUNCH) }
         RowLine()
         NavRow(painterResource(R.drawable.ic_clock), TileBlue, "Work & holidays",
             "${hoursLabel(sc.netMinutes).removeSuffix(" per day")} net \u00b7 ${daysLabel(sc.workDays)}") { open(Page.CAT_WORK) }
         RowLine()
         NavRow(rememberVectorPainter(Icons.Filled.Notifications), TileOrange, "Reminders", "Morning check, reports and breaks") { open(Page.CAT_NOTIFY) }
-        RowLine()
+    }
+    Panel {
         NavRow(rememberVectorPainter(Icons.Filled.Settings), TilePurple, "Appearance & updates", "Theme \u00b7 version ${UpdateManager.currentVersionName}") { open(Page.CAT_APP) }
         RowLine()
         NavRow(painterResource(R.drawable.ic_shield), TileGreen, "Backup & data", "Backup, restore, reset") { open(Page.CAT_DATA) }

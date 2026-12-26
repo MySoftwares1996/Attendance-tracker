@@ -228,6 +228,10 @@ private fun MainContent() {
                 else -> SettingsScreen()
             }
         }
+        if (!UiChrome.fullScreen) Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp)
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Soft.colors.background.copy(alpha = 0.96f), Soft.colors.background)))
+        )
         UiChrome.undo?.let { u ->
             LaunchedEffect(u.id) { kotlinx.coroutines.delay(6000); if (UiChrome.undo?.id == u.id) UiChrome.undo = null }
             Row(
@@ -287,7 +291,7 @@ private fun SoftNavBar(selected: Int, onSelect: (Int) -> Unit, modifier: Modifie
             Modifier.fillMaxWidth().height(66.dp)
                 .shadow(18.dp, RoundedCornerShape(33.dp), ambientColor = Color.Black.copy(alpha = if (dark) 0.5f else 0.14f), spotColor = Color.Black.copy(alpha = if (dark) 0.5f else 0.14f))
                 .clip(RoundedCornerShape(33.dp))
-                .background(c.card.copy(alpha = 0.94f))
+                .background(c.card)
                 .border(0.5.dp, c.hairline, RoundedCornerShape(33.dp))
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,

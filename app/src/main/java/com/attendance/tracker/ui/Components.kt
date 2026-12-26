@@ -104,6 +104,16 @@ fun Modifier.pressScale(repeatable: Boolean, onClick: () -> Unit): Modifier {
         }
 }
 
+/** Full-width list row feedback: the row dims while pressed (like an iOS list), no bounce. */
+@Composable
+fun Modifier.rowPress(onClick: () -> Unit): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    return this
+        .background(if (pressed) Soft.colors.cardMuted else Color.Transparent)
+        .clickable(interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+}
+
 /** Large, pill-shaped primary button with a gradient fill. */
 @Composable
 fun SoftButton(

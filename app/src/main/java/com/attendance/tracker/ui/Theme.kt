@@ -140,6 +140,16 @@ fun AttendanceTheme(content: @Composable () -> Unit) {
         3 -> hour >= 19 || hour < 7
         else -> system
     }
+    // The status / navigation bar icons must contrast with the app's own theme, not the phone's.
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (!view.isInEditMode) androidx.compose.runtime.SideEffect {
+        val w = (view.context as? android.app.Activity)?.window
+        if (w != null) {
+            val ic = androidx.core.view.WindowCompat.getInsetsController(w, view)
+            ic.isAppearanceLightStatusBars = !dark
+            ic.isAppearanceLightNavigationBars = !dark
+        }
+    }
     val soft = if (dark) darkSoft(ThemeMode.accent) else lightSoft(ThemeMode.accent)
     val scheme = if (dark) darkColorScheme(
         primary = soft.accent, onPrimary = Color(0xFF0E1016),
