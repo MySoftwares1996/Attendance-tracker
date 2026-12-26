@@ -56,13 +56,14 @@ class AccentStyle(val name: String, val lightAccent: Color, val lightSoft: Color
 }
 
 private fun lightSoft(st: Int): SoftColors { val p = AccentStyle.of(st); return SoftColors(
-    background = Color(0xFFF5F6FB),
+    // iOS "grouped" look: light grey canvas, white rounded groups, near-black text.
+    background = Color(0xFFF2F2F7),
     card = Color(0xFFFFFFFF),
-    cardMuted = Color(0xFFF0F2F8),
-    textPrimary = Color(0xFF1C2033),
-    textSecondary = Color(0xFF5B627C),
-    hairline = Color(0xFFE3E6F0),
-    shadow = p.lightAccent.copy(alpha = 0.10f),
+    cardMuted = Color(0xFFEBEBF0),
+    textPrimary = Color(0xFF1C1C1E),
+    textSecondary = Color(0xFF636366),
+    hairline = Color(0xFFE5E5EA),
+    shadow = Color.Black.copy(alpha = 0.07f),
     accent = p.lightAccent,
     accentSoft = p.lightSoft,
     success = Color(0xFF0A8F66),
@@ -75,12 +76,12 @@ private fun lightSoft(st: Int): SoftColors { val p = AccentStyle.of(st); return 
 ) }
 
 private fun darkSoft(st: Int): SoftColors { val p = AccentStyle.of(st); return SoftColors(
-    background = Color(0xFF0E1016),
-    card = Color(0xFF181B24),
-    cardMuted = Color(0xFF20242F),
-    textPrimary = Color(0xFFECEEF6),
-    textSecondary = Color(0xFFA3AAC2),
-    hairline = Color(0xFF262A36),
+    background = Color(0xFF000000),
+    card = Color(0xFF1C1C1E),
+    cardMuted = Color(0xFF2C2C2E),
+    textPrimary = Color(0xFFF5F5F7),
+    textSecondary = Color(0xFF9A9AA1),
+    hairline = Color(0xFF38383A),
     shadow = Color.Black.copy(alpha = 0.35f),
     accent = p.darkAccent,
     accentSoft = p.darkSoft,
@@ -97,8 +98,8 @@ val LocalSoft = staticCompositionLocalOf { lightSoft(1) }
 
 object Soft {
     val colors: SoftColors @Composable get() = LocalSoft.current
-    val cardShape = RoundedCornerShape(24.dp)
-    val tileShape = RoundedCornerShape(18.dp)
+    val cardShape = RoundedCornerShape(26.dp)
+    val tileShape = RoundedCornerShape(20.dp)
     /** Smallest comfortable touch target (dp). */
     val minTouch = 44.dp
     val pillShape = RoundedCornerShape(50)
@@ -106,13 +107,13 @@ object Soft {
 
 private val AppTypography = Typography(
     displaySmall = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, lineHeight = 40.sp, fontFeatureSettings = "tnum"),
-    headlineMedium = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp, lineHeight = 32.sp, fontFeatureSettings = "tnum"),
+    headlineMedium = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, lineHeight = 36.sp, fontFeatureSettings = "tnum"),
     headlineSmall = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
-    titleLarge = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp, fontFeatureSettings = "tnum"),
+    titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
+    titleMedium = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp, fontFeatureSettings = "tnum"),
     titleSmall = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, fontFeatureSettings = "tnum"),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 22.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+    bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 23.sp),
+    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 21.sp),
     bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
     labelLarge = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
     labelMedium = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),

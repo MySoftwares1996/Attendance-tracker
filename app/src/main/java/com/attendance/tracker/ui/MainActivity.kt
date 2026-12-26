@@ -49,6 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.dp
@@ -228,8 +231,8 @@ private fun MainContent() {
         UiChrome.undo?.let { u ->
             LaunchedEffect(u.id) { kotlinx.coroutines.delay(6000); if (UiChrome.undo?.id == u.id) UiChrome.undo = null }
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(start = 22.dp, end = 22.dp, bottom = 84.dp).fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp)).background(Color(0xFF23273A)).padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                Modifier.align(Alignment.BottomCenter).padding(start = 22.dp, end = 22.dp, bottom = 100.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp)).background(Color(0xE61C1C1E)).padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(u.text, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.bodyMedium)
@@ -272,16 +275,21 @@ object UiChrome {
 }
 
 /** Space reserved at the bottom of every screen so content clears the floating bar. */
-val NavBarClearance = 96.dp
+val NavBarClearance = 104.dp
 
 @Composable
 private fun SoftNavBar(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
     val c = Soft.colors
-    // Full-width bar, all five destinations always labelled; the active one gets an indicator pill behind its icon.
-    Column(modifier.fillMaxWidth().background(c.card)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
+    val dark = c.card.luminance() < 0.5f
+    // iOS-style floating bar: a rounded, slightly see-through capsule hovering above the content.
+    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
         Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().height(68.dp).padding(horizontal = 6.dp),
+            Modifier.fillMaxWidth().height(66.dp)
+                .shadow(18.dp, RoundedCornerShape(33.dp), ambientColor = Color.Black.copy(alpha = if (dark) 0.5f else 0.14f), spotColor = Color.Black.copy(alpha = if (dark) 0.5f else 0.14f))
+                .clip(RoundedCornerShape(33.dp))
+                .background(c.card.copy(alpha = 0.94f))
+                .border(0.5.dp, c.hairline, RoundedCornerShape(33.dp))
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             NavItem(rememberVectorPainter(Icons.Filled.Home), "Today", selected == 0, Modifier.weight(1f)) { onSelect(0) }
@@ -298,15 +306,14 @@ private fun NavItem(icon: androidx.compose.ui.graphics.painter.Painter, label: S
     val c = Soft.colors
     val bg = animatedColor(if (selected) c.accentSoft else Color.Transparent, "navBg")
     val fg = animatedColor(if (selected) c.accent else c.textSecondary, "navFg")
-    Column(
-        modifier.fillMaxHeight().pressScale(onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        Box(Modifier.width(60.dp).height(32.dp).clip(Soft.pillShape).background(bg), contentAlignment = Alignment.Center) {
-            Icon(icon, label, tint = fg, modifier = Modifier.size(24.dp))
+    val lift by androidx.compose.animation.core.animateFloatAsState(if (selected) 1.08f else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 380f), label = "navLift")
+    Box(modifier.fillMaxHeight().padding(vertical = 6.dp, horizontal = 2.dp).clip(RoundedCornerShape(27.dp)).background(bg).pressScale(onClick), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(icon, label, tint = fg, modifier = Modifier.size(24.dp).scale(lift))
+            Spacer(Modifier.height(2.dp))
+            Text(label, color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium)
         }
-        Spacer(Modifier.height(3.dp))
-        Text(label, color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium)
     }
 }

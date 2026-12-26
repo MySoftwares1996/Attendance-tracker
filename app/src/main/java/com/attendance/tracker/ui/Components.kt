@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -47,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -71,10 +73,10 @@ fun SoftCard(
     val c = Soft.colors
     var m = modifier
         .fillMaxWidth()
-        .shadow(elevation = 3.dp, shape = shape, ambientColor = c.shadow, spotColor = c.shadow)
+        .shadow(elevation = 2.dp, shape = shape, ambientColor = c.shadow, spotColor = c.shadow)
         .clip(shape)
         .background(color)
-        .border(1.dp, c.hairline, shape)
+        .then(if (c.card.luminance() < 0.5f) Modifier.border(0.5.dp, c.hairline, shape) else Modifier)
     if (onClick != null) m = m.pressScale(onClick)
     Column(m.padding(padding), content = content)
 }
@@ -87,7 +89,7 @@ fun Modifier.pressScale(onClick: () -> Unit): Modifier = pressScale(false, onCli
 fun Modifier.pressScale(repeatable: Boolean, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "press")
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(dampingRatio = 0.55f, stiffness = 420f), label = "press")
     val haptics = LocalHapticFeedback.current
     val lastTap = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     return this
@@ -117,8 +119,8 @@ fun SoftButton(
     Box(
         modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .shadow(if (enabled) 14.dp else 0.dp, Soft.pillShape, ambientColor = colors.second.copy(alpha = 0.35f), spotColor = colors.second.copy(alpha = 0.35f))
+            .height(54.dp)
+            .shadow(if (enabled) 6.dp else 0.dp, Soft.pillShape, ambientColor = colors.second.copy(alpha = 0.22f), spotColor = colors.second.copy(alpha = 0.22f))
             .clip(Soft.pillShape)
             .background(Brush.horizontalGradient(listOf(colors.first.copy(alpha = alpha), colors.second.copy(alpha = alpha))))
             .then(if (enabled) Modifier.pressScale(onClick) else Modifier),
@@ -149,7 +151,7 @@ fun SoftGhostButton(
     Box(
         modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(50.dp)
             .clip(Soft.pillShape)
             .background(background.copy(alpha = if (enabled) 1f else 0.5f))
             .then(if (enabled) Modifier.pressScale(onClick) else Modifier),
@@ -259,8 +261,9 @@ fun SoftSwitchRow(title: String, subtitle: String? = null, checked: Boolean, onC
         Switch(
             checked, onChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White, checkedTrackColor = Soft.colors.accent,
-                uncheckedThumbColor = Color.White, uncheckedTrackColor = Soft.colors.hairline,
+                checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF34C759), checkedBorderColor = Color.Transparent,
+                uncheckedThumbColor = Color.White,
+                uncheckedTrackColor = if (Soft.colors.card.luminance() < 0.5f) Color(0xFF39393D) else Color(0xFFE9E9EA),
                 uncheckedBorderColor = Color.Transparent,
             )
         )
@@ -335,7 +338,7 @@ fun PageHero(
 ) {
     val shape = Soft.cardShape
     var m = Modifier.fillMaxWidth()
-        .shadow(26.dp, shape, ambientColor = to.copy(alpha = 0.45f), spotColor = to.copy(alpha = 0.45f))
+        .shadow(12.dp, shape, ambientColor = to.copy(alpha = 0.30f), spotColor = to.copy(alpha = 0.30f))
         .clip(shape).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(from, to)))
     if (onClick != null) m = m.pressScale(onClick)
     Column(m.padding(20.dp)) {
@@ -368,13 +371,14 @@ fun SheetFrame(title: String, onDismiss: () -> Unit, confirm: String = "Save", o
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = c.card,
+        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp),
     ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())
                 .padding(horizontal = 20.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+            Text(title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLarge, color = c.textPrimary, textAlign = TextAlign.Center)
             content()
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SoftGhostButton("Cancel", onDismiss, Modifier.weight(1f))
