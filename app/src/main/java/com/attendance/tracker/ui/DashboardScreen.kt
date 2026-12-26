@@ -243,22 +243,20 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
     if (dutyOpen) DutyReasonDialog(onPick = { AttendanceController.confirmPendingDuty(it); dutyOpen = false }, onDismiss = { dutyOpen = false })
 
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ── header ──
-        Row(Modifier.padding(top = 6.dp, start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        // ── header: small caps date, large title, live time in a capsule (iOS large-title style) ──
+        Row(Modifier.padding(top = 10.dp, start = 4.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                Text(live.now.format(dateFmt), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-                Text(greeting(live.now.hour), style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
+                Text(live.now.format(dateFmt).uppercase(), style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+                Text(greeting(live.now.hour), style = MaterialTheme.typography.displaySmall, color = c.textPrimary)
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    "%d:%02d:%02d".format(if (live.now.hour % 12 == 0) 12 else live.now.hour % 12, live.now.minute, live.now.second),
-                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), color = c.textPrimary,
-                )
-                Text(if (live.now.hour < 12) "AM" else "PM", style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
-            }
+            Text(
+                "%d:%02d:%02d %s".format(if (live.now.hour % 12 == 0) 12 else live.now.hour % 12, live.now.minute, live.now.second, if (live.now.hour < 12) "AM" else "PM"),
+                Modifier.padding(bottom = 6.dp).clip(Soft.pillShape).background(c.cardMuted).padding(horizontal = 12.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = c.textPrimary,
+            )
         }
 
         // ── paused / setup problems ──
@@ -405,7 +403,8 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
             ActionTile("\uD83D\uDCC5", plan?.dayOff ?: "Mark\nday", c.accent, plan?.dayOff != null) { markOpen = true },
         )
         var moreActions by rememberSaveable { mutableStateOf(false) }
-        SoftCard(padding = 10.dp) {
+        Text("QUICK ACTIONS", Modifier.padding(start = 6.dp, top = 4.dp), style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+        SoftCard(padding = 12.dp) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 daily.forEach { a -> ActionTileView(a, Modifier.weight(1f)) }
             }
@@ -471,81 +470,87 @@ private fun LiveHero(status: WorkStatus, tracking: Boolean, officeName: String?,
     val a = animatedColor(g1, "heroA")
     val b = animatedColor(g2, "heroB")
     val white = Color.White
-    val soft = Color.White.copy(alpha = 0.8f)
+    val soft = Color.White.copy(alpha = 0.82f)
+    val shape = RoundedCornerShape(32.dp)
     Column(
         Modifier.fillMaxWidth()
-            .shadow(26.dp, Soft.cardShape, ambientColor = b.copy(alpha = 0.45f), spotColor = b.copy(alpha = 0.45f))
-            .clip(Soft.cardShape).background(Brush.linearGradient(listOf(a, b))).padding(20.dp),
+            .shadow(14.dp, shape, ambientColor = b.copy(alpha = 0.32f), spotColor = b.copy(alpha = 0.32f))
+            .clip(shape).background(Brush.linearGradient(listOf(a, b))).padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PulseDot(white, tracking, 7.dp)
-            AnimatedContent(status, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(150)) }, label = "st") { s ->
-                Text(if (s == WorkStatus.DAY_OFF && plan?.dayOff != null) plan.dayOff else s.label,
-                    color = white, style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.clip(Soft.pillShape).background(Color.White.copy(alpha = 0.2f)).padding(start = 6.dp, end = 12.dp, top = 3.dp, bottom = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PulseDot(white, tracking, 7.dp)
+                AnimatedContent(status, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(150)) }, label = "st") { s ->
+                    Text(if (s == WorkStatus.DAY_OFF && plan?.dayOff != null) plan.dayOff else s.label,
+                        color = white, style = MaterialTheme.typography.titleSmall)
+                }
             }
             Spacer(Modifier.weight(1f))
-            Text(officeName ?: "No office set", color = soft, style = MaterialTheme.typography.labelMedium)
+            Text(officeName ?: "No office set", color = soft, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-            // Ring = progress through the working day (arrival → expected logout)
-            val p by animateFloatAsState(live.dayProgress, tween(800), label = "ring")
-            Box(Modifier.size(136.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val sw = 10.dp.toPx()
-                    val d = size.minDimension - sw
-                    val tl = Offset((size.width - d) / 2, (size.height - d) / 2)
-                    drawArc(Color.White.copy(alpha = 0.22f), 0f, 360f, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
-                    drawArc(Color.White, -90f, 360f * p, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(hms(live.workedSec), color = white, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"))
-                    Text("in office", color = soft, style = MaterialTheme.typography.labelMedium)
-                }
+        Spacer(Modifier.height(14.dp))
+        // Ring = progress through the working day (arrival → expected logout)
+        val p by animateFloatAsState(live.dayProgress, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 120f), label = "ring")
+        Box(Modifier.size(176.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val sw = 14.dp.toPx()
+                val d = size.minDimension - sw
+                val tl = Offset((size.width - d) / 2, (size.height - d) / 2)
+                drawArc(Color.White.copy(alpha = 0.22f), 0f, 360f, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
+                drawArc(Color.White, -90f, 360f * p, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
             }
-            Spacer(Modifier.width(18.dp))
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceEvenly) {
-                HeroStat("NET WORKED", fmtDuration(live.netSec), white, soft, sub = "/ ${fmtDuration(live.netTargetSec)}", inline = true)
-                HeroStat("IN", firstInMs?.let { clock12(it) } ?: "—", white, soft)
-                HeroStat(
-                    "LOGOUT",
-                    clock12(plan?.expectedEnd),
-                    white, soft,
-                    sub = when {
-                        live.overtimeSec > 0 -> "+${fmtDuration(live.overtimeSec)} overtime"
-                        live.toGoSec != null -> "in ${fmtDuration(live.toGoSec)}"
-                        else -> null
-                    },
-                )
-                if ((plan?.extraLunchSec ?: 0L) > 0) HeroStat("EXTRA LUNCH", "+${fmtDuration(plan!!.extraLunchSec)}", white, soft)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(hms(live.workedSec), color = white, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"))
+                Text("in office", color = soft, style = MaterialTheme.typography.labelMedium)
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HeroTile("NET WORKED", fmtDuration(live.netSec), "/ ${fmtDuration(live.netTargetSec)}", Modifier.weight(1f))
+            HeroTile("IN", firstInMs?.let { clock12(it) } ?: "—", null, Modifier.weight(1f))
+            HeroTile("LOGOUT", clock12(plan?.expectedEnd),
+                when {
+                    live.overtimeSec > 0 -> "+${fmtDuration(live.overtimeSec)} OT"
+                    live.toGoSec != null -> "in ${fmtDuration(live.toGoSec)}"
+                    else -> null
+                }, Modifier.weight(1f))
+        }
+        if ((plan?.extraLunchSec ?: 0L) > 0) {
+            Spacer(Modifier.height(8.dp))
+            Text("Extra lunch +${fmtDuration(plan!!.extraLunchSec)} added to your logout",
+                Modifier.clip(Soft.pillShape).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 12.dp, vertical = 7.dp),
+                color = white, style = MaterialTheme.typography.labelMedium)
+        }
         val hint = when {
             plan?.dayOff != null -> "Marked as ${plan.dayOff} · enjoy your day"
             plan == null || !plan.workDay -> "No work scheduled today"
             plan.start == null -> "Your day starts when you arrive"
             else -> null
         }
-        if (hint != null) Text(
-            hint,
-            Modifier.clip(Soft.pillShape).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 12.dp, vertical = 7.dp),
-            color = white, style = MaterialTheme.typography.labelMedium,
-        )
+        if (hint != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(hint, Modifier.clip(Soft.pillShape).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 12.dp, vertical = 7.dp),
+                color = white, style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
 
+/** A frosted stat tile inside the hero. */
 @Composable
-private fun HeroStat(label: String, value: String, fg: Color, soft: Color, sub: String? = null, inline: Boolean = false) {
-    Column {
-        Text(label, color = soft, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, color = fg, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if (sub != null && inline) Text("  $sub", color = soft, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = 2.dp))
-        }
-        if (sub != null && !inline) Text(sub, color = soft, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+private fun HeroTile(label: String, value: String, sub: String?, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.17f)).padding(horizontal = 10.dp, vertical = 10.dp)) {
+        Text(label, color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.labelSmall, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(value, color = Color.White, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"), maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(sub ?: " ", color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.labelSmall, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
@@ -1022,13 +1027,13 @@ private class ActionTile(val icon: String, val label: String, val color: Color, 
 private fun ActionTileView(a: ActionTile, modifier: Modifier) {
     val c = Soft.colors
     Column(
-        modifier.clip(RoundedCornerShape(18.dp)).background(if (a.active) a.color.copy(alpha = 0.14f) else Color.Transparent)
-            .pressScale(a.onClick).padding(vertical = 8.dp),
+        modifier.clip(RoundedCornerShape(20.dp)).pressScale(a.onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(46.dp).clip(CircleShape).background(a.color.copy(alpha = if (a.active) 0.28f else 0.13f)),
+        // App-icon style rounded square; a filled square marks an action that is switched on.
+        Box(Modifier.size(54.dp).clip(RoundedCornerShape(17.dp)).background(a.color.copy(alpha = if (a.active) 0.34f else 0.14f)),
             contentAlignment = Alignment.Center) {
-            Text(a.icon, fontSize = 20.sp)
+            Text(a.icon, fontSize = 24.sp)
         }
         Spacer(Modifier.height(6.dp))
         Text(a.label, style = MaterialTheme.typography.labelMedium, color = if (a.active) a.color else c.textPrimary,
