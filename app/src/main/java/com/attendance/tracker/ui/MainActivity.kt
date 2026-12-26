@@ -250,7 +250,11 @@ private fun MainContent() {
             enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + androidx.compose.animation.slideOutVertically { it },
         ) {
-            SoftNavBar(tab, { tab = it }, Modifier)
+            // The tab labels keep a fixed size however large the text setting is, so the bar never overflows.
+            val dens = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(dens.density, dens.fontScale.coerceAtMost(1.15f)),
+            ) { SoftNavBar(tab, { tab = it }, Modifier) }
         }
     }
 }

@@ -148,9 +148,7 @@ fun SalaryScreen() {
         MonthNav(month.format(monthFmt), month < YearMonth.now(), { month = month.minusMonths(1) }, { month = month.plusMonths(1) })
 
         if (rules.monthlyGross > 0 && report == null) {
-            Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-                androidx.compose.material3.CircularProgressIndicator(color = c.accent)
-            }
+            SkeletonCards(3)
         } else if (slip != null && report != null) {
             TakeHomeHero(slip, month, report)
 
@@ -166,7 +164,7 @@ fun SalaryScreen() {
                     Segmented(listOf("0 days" to 0, "1 day" to 1, "2 days" to 2, "3 days" to 3), extraAbsent) { extraAbsent = it }
                     Spacer(Modifier.height(14.dp))
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(rs(netWith), Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
+                        CountUpText(rs(netWith), MaterialTheme.typography.headlineMedium, c.textPrimary, Modifier.weight(1f))
                         Text("each day costs ${rs(perDay)}", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                     }
                 }

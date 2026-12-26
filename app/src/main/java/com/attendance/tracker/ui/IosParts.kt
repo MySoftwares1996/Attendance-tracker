@@ -1,5 +1,12 @@
 package com.attendance.tracker.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,7 +42,7 @@ internal fun SummaryCard(label: String, value: String, sub: String, stats: List<
     val c = Soft.colors
     SoftCard(Modifier.then(if (onClick != null) Modifier.rowPress(onClick) else Modifier)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(value, style = MaterialTheme.typography.displaySmall, color = c.textPrimary, maxLines = 1)
+        CountUpText(value, MaterialTheme.typography.displaySmall, c.textPrimary)
         Text(sub, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         if (stats.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
@@ -77,5 +89,44 @@ internal fun ValueRow(glyph: String, tint: Color, title: String, note: String, v
         }
         Spacer(Modifier.width(8.dp))
         Text(value, style = MaterialTheme.typography.titleSmall, color = c.textPrimary, maxLines = 1)
+    }
+}
+
+/** A figure like "₹ 50,175" that counts up to its value when it first shows or changes. Other text is shown as it is. */
+@Composable
+internal fun CountUpText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val m = remember(text) { Regex("""\d[\d,]*""").find(text) }
+    val target = m?.value?.replace(",", "")?.toLongOrNull()
+    if (m == null || target == null || target > 100_000_000L) { Text(text, modifier, style = style, color = color, maxLines = 1); return }
+    val anim = remember { Animatable(0f) }
+    LaunchedEffect(target) { anim.animateTo(target.toFloat(), tween(650)) }
+    val shown = anim.value.toLong().coerceIn(0L, maxOf(target, 0L))
+    val grouped = if (m.value.contains(',')) "%,d".format(shown) else shown.toString()
+    Text(text.substring(0, m.range.first) + grouped + text.substring(m.range.last + 1), modifier, style = style, color = color, maxLines = 1)
+}
+
+/** A soft pulsing grey shape that stands in for content that is still loading. */
+@Composable
+internal fun Skeleton(modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 16.dp, radius: androidx.compose.ui.unit.Dp = 8.dp) {
+    val t = rememberInfiniteTransition(label = "skeleton")
+    val a by t.animateFloat(0.45f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "skeletonAlpha")
+    Box(modifier.height(height).alpha(a).clip(RoundedCornerShape(radius)).background(Soft.colors.cardMuted))
+}
+
+/** What the Insights and Salary screens show while their numbers are being worked out. */
+@Composable
+internal fun SkeletonCards(count: Int = 2) {
+    repeat(count) {
+        SoftCard {
+            Skeleton(Modifier.width(140.dp), 12.dp)
+            Spacer(Modifier.height(10.dp))
+            Skeleton(Modifier.width(200.dp), 34.dp, 10.dp)
+            Spacer(Modifier.height(10.dp))
+            Skeleton(Modifier.fillMaxWidth(), 12.dp)
+            Spacer(Modifier.height(18.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(3) { Skeleton(Modifier.weight(1f), 38.dp, 10.dp) }
+            }
+        }
     }
 }

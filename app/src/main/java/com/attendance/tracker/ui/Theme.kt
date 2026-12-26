@@ -105,7 +105,15 @@ object Soft {
     val pillShape = RoundedCornerShape(50)
 }
 
-private val AppTypography = Typography(
+/** Inter, bundled, so the app looks the same on every phone whatever the system font is. */
+private val Inter = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(com.attendance.tracker.R.font.inter_regular, FontWeight.Normal),
+    androidx.compose.ui.text.font.Font(com.attendance.tracker.R.font.inter_medium, FontWeight.Medium),
+    androidx.compose.ui.text.font.Font(com.attendance.tracker.R.font.inter_semibold, FontWeight.SemiBold),
+    androidx.compose.ui.text.font.Font(com.attendance.tracker.R.font.inter_bold, FontWeight.Bold),
+)
+
+private val BaseTypography = Typography(
     displaySmall = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, lineHeight = 40.sp, fontFeatureSettings = "tnum"),
     headlineMedium = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp, lineHeight = 36.sp, fontFeatureSettings = "tnum"),
     headlineSmall = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
@@ -119,6 +127,15 @@ private val AppTypography = Typography(
     labelMedium = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
     labelSmall = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp),
 )
+
+private val AppTypography = BaseTypography.let { t ->
+    fun TextStyle.f() = copy(fontFamily = Inter)
+    t.copy(displaySmall = t.displaySmall.f(), headlineMedium = t.headlineMedium.f(), headlineSmall = t.headlineSmall.f(),
+        titleLarge = t.titleLarge.f(), titleMedium = t.titleMedium.f(), titleSmall = t.titleSmall.f(),
+        bodyLarge = t.bodyLarge.f(), bodyMedium = t.bodyMedium.f(), bodySmall = t.bodySmall.f(),
+        labelLarge = t.labelLarge.f(), labelMedium = t.labelMedium.f(), labelSmall = t.labelSmall.f(),
+        displayLarge = t.displayLarge.f(), displayMedium = t.displayMedium.f(), headlineLarge = t.headlineLarge.f())
+}
 
 /** Theme choice: 0 follow phone, 1 light, 2 dark, 3 dark from 7 PM to 7 AM. */
 object ThemeMode {
@@ -166,9 +183,9 @@ fun AttendanceTheme(content: @Composable () -> Unit) {
         outline = soft.hairline, outlineVariant = soft.hairline, error = soft.danger,
         surfaceContainer = soft.card, surfaceContainerHigh = soft.card, surfaceContainerHighest = soft.cardMuted,
     )
-    // Honour the phone's text size, but cap it so cards and tiles keep their layout.
+    // Honour the phone's text size, but cap it (1.5x) so cards and tiles keep their layout.
     val d = androidx.compose.ui.platform.LocalDensity.current
-    val capped = androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceIn(0.85f, 1.3f))
+    val capped = androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceIn(0.85f, 1.5f))
     androidx.compose.runtime.CompositionLocalProvider(LocalSoft provides soft, androidx.compose.ui.platform.LocalDensity provides capped) {
         MaterialTheme(
             colorScheme = scheme,

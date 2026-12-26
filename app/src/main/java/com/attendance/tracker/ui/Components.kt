@@ -109,9 +109,11 @@ fun Modifier.pressScale(repeatable: Boolean, onClick: () -> Unit): Modifier {
 fun Modifier.rowPress(onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val haptics = LocalHapticFeedback.current
     return this
         .background(if (pressed) Soft.colors.cardMuted else Color.Transparent)
-        .clickable(interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+        .clickable(interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button,
+            onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() })
 }
 
 /** Large, pill-shaped primary button with a gradient fill. */
@@ -268,8 +270,9 @@ fun SoftSwitchRow(title: String, subtitle: String? = null, checked: Boolean, onC
             Text(title, style = MaterialTheme.typography.bodyLarge, color = Soft.colors.textPrimary)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Soft.colors.textSecondary)
         }
+        val haptics = LocalHapticFeedback.current
         Switch(
-            checked, onChange,
+            checked, { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onChange(it) },
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF34C759), checkedBorderColor = Color.Transparent,
                 uncheckedThumbColor = Color.White,
