@@ -249,16 +249,17 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // ── header: small caps date, large title, live time in a capsule (iOS large-title style) ──
-        Row(Modifier.padding(top = 10.dp, start = 4.dp), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                Text(live.now.format(dateFmt).uppercase(), style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
-                Text(greeting(live.now.hour), style = MaterialTheme.typography.displaySmall, color = c.textPrimary)
+        Column(Modifier.padding(top = 10.dp, start = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(live.now.format(dateFmt).uppercase(), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = c.textSecondary,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(
+                    "%d:%02d:%02d %s".format(if (live.now.hour % 12 == 0) 12 else live.now.hour % 12, live.now.minute, live.now.second, if (live.now.hour < 12) "AM" else "PM"),
+                    Modifier.clip(Soft.pillShape).background(c.cardMuted).padding(horizontal = 12.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = c.textPrimary, maxLines = 1,
+                )
             }
-            Text(
-                "%d:%02d:%02d %s".format(if (live.now.hour % 12 == 0) 12 else live.now.hour % 12, live.now.minute, live.now.second, if (live.now.hour < 12) "AM" else "PM"),
-                Modifier.padding(bottom = 6.dp).clip(Soft.pillShape).background(c.cardMuted).padding(horizontal = 12.dp, vertical = 6.dp),
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = c.textPrimary,
-            )
+            Text(greeting(live.now.hour), style = MaterialTheme.typography.displaySmall, color = c.textPrimary, maxLines = 1)
         }
 
         // ── paused / setup problems ──
@@ -417,7 +418,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
                 }
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                MiniAction(if (moreActions) "Less \u25B4" else "More \u25BE  Permission \u00b7 Leave \u00b7 Leave by \u00b7 Mark day") { moreActions = !moreActions }
+                MiniAction(if (moreActions) "Fewer actions \u25B4" else "More actions \u25BE") { moreActions = !moreActions }
             }
         }
 
@@ -514,7 +515,7 @@ private fun LiveHero(status: WorkStatus, tracking: Boolean, officeName: String?,
         }
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HeroTile("NET WORKED", fmtDuration(live.netSec), "/ ${fmtDuration(live.netTargetSec)}", Modifier.weight(1f))
+            HeroTile("NET", fmtDuration(live.netSec), "/ ${fmtDuration(live.netTargetSec)}", Modifier.weight(1f))
             HeroTile("IN", firstInMs?.let { clock12(it) } ?: "—", null, Modifier.weight(1f))
             HeroTile("LOGOUT", clock12(plan?.expectedEnd),
                 when {
@@ -770,7 +771,7 @@ private fun LiveAnalysis(
                 }
             }
             if (extra.isNotEmpty()) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                MiniAction(if (showDetails) "Hide details \u25B4" else "Show details \u25BE  net, lunch, averages, arrival") { showDetails = !showDetails }
+                MiniAction(if (showDetails) "Hide details \u25B4" else "Show details \u25BE") { showDetails = !showDetails }
             }
         }
     }
