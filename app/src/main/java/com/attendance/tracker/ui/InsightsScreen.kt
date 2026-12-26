@@ -191,27 +191,20 @@ private fun PeriodPicker(period: Period, onChange: (Period) -> Unit) {
         { _, y, m, dd -> set(LocalDate.of(y, m + 1, dd)) }, d.year, d.monthValue - 1, d.dayOfMonth
     ).apply { datePicker.maxDate = System.currentTimeMillis() }.show()
     fun month(ym: YearMonth) = Period(ym.atDay(1), ym.atEndOfMonth(), true)
-    SoftCard {
-        MiniChips(listOf("Month" to true, "Date range" to false), period.monthWise) { monthWise ->
-            if (monthWise == period.monthWise) return@MiniChips
-            onChange(if (monthWise) month(YearMonth.from(period.from)) else {
-                val first = YearMonth.from(period.from).atDay(1)
-                val last = YearMonth.from(period.from).atEndOfMonth()
-                Period(first, if (last.isAfter(today)) today else last, false)
-            })
-        }
-        Spacer(Modifier.height(10.dp))
+    Segmented(listOf("Month" to true, "Date range" to false), period.monthWise) { monthWise ->
+        if (monthWise == period.monthWise) return@Segmented
+        onChange(if (monthWise) month(YearMonth.from(period.from)) else {
+            val first = YearMonth.from(period.from).atDay(1)
+            val last = YearMonth.from(period.from).atEndOfMonth()
+            Period(first, if (last.isAfter(today)) today else last, false)
+        })
+    }
+    run {
         if (period.monthWise) {
             val ym = period.month
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ActionChip("\u2039") { onChange(month(ym.minusMonths(1))) }
-                Text(ym.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy")), Modifier.weight(1f),
-                    textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                if (ym.isBefore(YearMonth.from(today))) ActionChip("\u203A") { onChange(month(ym.plusMonths(1))) }
-                else Spacer(Modifier.width(44.dp))
-            }
+            MonthNav(ym.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy")), ym.isBefore(YearMonth.from(today)),
+                { onChange(month(ym.minusMonths(1))) }, { onChange(month(ym.plusMonths(1))) })
             if (ym != YearMonth.from(today)) {
-                Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { ActionChip("This month") { onChange(month(YearMonth.from(today))) } }
             }
         } else {
@@ -255,7 +248,6 @@ fun InsightsScreen(onOpenSetup: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.padding(top = 6.dp, start = 2.dp)) {
-            Text("Patterns from your own attendance", style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
             Text("Insights", style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
         }
         PeriodPicker(period) { period = it }
@@ -271,19 +263,16 @@ fun InsightsScreen(onOpenSetup: (String) -> Unit) {
             val whenLabel = if (per.monthWise) (if (per.month == YearMonth.now()) "this month" else shortName) else "in this period"
             // Month-wise: the take-home estimate (tap → Salary). Date range: total worked in the range.
             val slip = d.monthReport?.payslip()
+            val stats3 = listOf("Present" to "${m.present}", "Average" to (m.avgSec?.let { fmtDuration(it) } ?: "\u2014"), "Overtime" to fmtDuration(m.overtimeSec))
             if (slip != null) {
-                PageHero("${shortName.uppercase()} \u00b7 TAKE-HOME (ESTIMATE)", "\u20B9 %,.0f".format(slip.net),
-                    "Salary \u20B9 %,.0f \u2212 deductions \u20B9 %,.0f \u00b7 tap for details".format(slip.gross, slip.totalDeductions),
-                    listOf("Present" to "${m.present}", "Average" to (m.avgSec?.let { fmtDuration(it) } ?: "\u2014"), "Overtime" to fmtDuration(m.overtimeSec)),
-                    from = Color(0xFF34D3A0), to = Color(0xFF12A97A), onClick = { onOpenSetup("salary") })
+                SummaryCard("${shortName.uppercase()} \u00b7 TAKE-HOME (ESTIMATE)", "\u20B9 %,.0f".format(slip.net),
+                    "Salary \u20B9 %,.0f \u2212 deductions \u20B9 %,.0f \u203A".format(slip.gross, slip.totalDeductions), stats3) { onOpenSetup("salary") }
             } else {
-                PageHero(shortName.uppercase(), fmtDuration(m.totalSec),
-                    "net worked \u00b7 ${m.present} day${if (m.present == 1) "" else "s"} present" + (if (!per.monthWise) " \u00b7 ${per.dayCount} days selected" else ""),
-                    listOf("Present" to "${m.present}", "Average" to (m.avgSec?.let { fmtDuration(it) } ?: "\u2014"), "Overtime" to fmtDuration(m.overtimeSec)))
+                SummaryCard(shortName.uppercase(), fmtDuration(m.totalSec),
+                    "net worked \u00b7 ${m.present} day${if (m.present == 1) "" else "s"} present" + (if (!per.monthWise) " \u00b7 ${per.dayCount} days selected" else ""), stats3)
             }
             val tiles = buildList {
                 add(Triple("\uD83D\uDD25 Streak", "${d.streak} day${if (d.streak == 1) "" else "s"}", "full hours in a row \u00b7 best ${d.bestStreak}"))
-                add(Triple("\uD83D\uDCC5 Average", m.avgSec?.let { fmtDuration(it) } ?: "\u2014", "avg net \u00b7 ${m.present} day${if (m.present == 1) "" else "s"} present"))
                 add(Triple("\u23F1 Overtime", fmtDuration(m.overtimeSec), whenLabel))
                 val diff = if (m.avgSec != null && lm.avgSec != null) m.avgSec - lm.avgSec else null
                 add(Triple("\u2194 vs ${if (per.monthWise) "last month" else "before"}", diff?.let { (if (it >= 0) "+" else "\u2212") + fmtDuration(kotlin.math.abs(it)) } ?: "\u2014",
@@ -296,18 +285,12 @@ fun InsightsScreen(onOpenSetup: (String) -> Unit) {
                 d.topGate?.let { (g, pct) -> add(Triple("\uD83D\uDEAA Top gate", g, "$pct% of punches")) }
                 add(Triple("\uD83C\uDFD6 Leave & absent", "${m.leave} / ${m.absent}", "leave / absent $whenLabel"))
             }
-            tiles.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { (label, value, sub) ->
-                        Column(Modifier.weight(1f).fillMaxHeight().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-                            .background(c.card).padding(horizontal = 12.dp, vertical = 10.dp)) {
-                            Text(label, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(4.dp))
-                            Text(value, style = MaterialTheme.typography.titleLarge, color = c.textPrimary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            Text(sub, style = MaterialTheme.typography.bodySmall, color = c.textSecondary, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+            val tints = listOf(c.warning, Hue.Leave, c.success, c.warning, c.accent, c.danger, c.accent)
+            SettingsSection("Highlights")
+            Panel {
+                tiles.forEachIndexed { i, (label, value, sub) ->
+                    if (i > 0) RowLine()
+                    ValueRow(label.substringBefore(' '), tints[i % tints.size], label.substringAfter(' '), sub, value)
                 }
             }
             if (d.commuteDays == 0) MiniAction("Set home to measure commute") { onOpenSetup("home") }
@@ -325,8 +308,8 @@ private fun TrendCard(d: InsightsData) {
     val pts = d.weeks.filter { it.second != null }
     if (pts.size < 2) return
     val target = AttendanceController.netTargetSec(LocalDate.now()).toFloat()
+    SettingsSection("Trend \u00b7 weekly average")
     SoftCard {
-        Text("Trend \u00b7 weekly average", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
         Text("Average net per day, each week \u00b7 dashed line = target", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
         Spacer(Modifier.height(10.dp))
         val maxV = (pts.maxOf { it.second!! }.toFloat()).coerceAtLeast(target) * 1.1f
@@ -371,9 +354,8 @@ private fun GoalsCard(days: List<DayReport>, label: String) {
         java.time.Instant.ofEpochMilli(d.firstInMs!!).atZone(ZoneId.systemDefault()).toLocalTime().let { it.hour * 60 + it.minute } <= goalMin
     }
     val shortDays = days.count { it.state == DayState.SHORT }
+    SettingsSection("Goals \u00b7 $label")
     SoftCard {
-        Text("Goals \u00b7 $label", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (goalMin < 0) "\uD83C\uDFAF Arrive by \u2014 (tap Set)" else "\uD83C\uDFAF Arrive by ${clockMin(goalMin)}",
