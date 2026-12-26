@@ -468,36 +468,37 @@ internal fun MapScaffold(
         ) {
             if (showBack) {
                 Box(
-                    Modifier.size(46.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(c.card).pressScale(onBack),
+                    Modifier.size(44.dp).shadow(8.dp, CircleShape, ambientColor = c.shadow, spotColor = c.shadow).clip(CircleShape).background(c.card).pressScale(onBack),
                     contentAlignment = Alignment.Center,
-                ) { Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.ArrowBack), "Back", tint = c.textPrimary) }
+                ) { Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowLeft), "Back", tint = c.accent, modifier = Modifier.size(30.dp)) }
                 Spacer(Modifier.width(10.dp))
             }
             Column(
-                Modifier.shadow(10.dp, Soft.pillShape).clip(Soft.pillShape).background(c.card)
-                    .padding(horizontal = 18.dp, vertical = 8.dp)
+                Modifier.shadow(8.dp, Soft.pillShape, ambientColor = c.shadow, spotColor = c.shadow).clip(Soft.pillShape).background(c.card)
+                    .padding(horizontal = 18.dp, vertical = 7.dp)
             ) {
-                if (stepLabel != null) Text(stepLabel, style = MaterialTheme.typography.labelSmall, color = c.accent)
-                Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                if (stepLabel != null) Text(stepLabel, style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
+                Text(title, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
             }
         }
         if (onPasteLink != null) {
             Row(
                 Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 12.dp, top = 72.dp)
-                    .shadow(10.dp, Soft.pillShape).clip(Soft.pillShape).background(c.accent)
+                    .shadow(8.dp, Soft.pillShape, ambientColor = c.shadow, spotColor = c.shadow).clip(Soft.pillShape).background(c.card)
                     .pressScale(onPasteLink).padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("\uD83D\uDD17  Paste Google Maps link", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                Text("\uD83D\uDD17  Paste Google Maps link", style = MaterialTheme.typography.labelLarge, color = c.accent)
             }
         }
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .navigationBarsPadding().imePadding().padding(12.dp)
-                .shadow(24.dp, Soft.cardShape, ambientColor = c.shadow, spotColor = c.shadow)
-                .clip(Soft.cardShape).background(c.card).padding(16.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()
+                .shadow(24.dp, RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), ambientColor = c.shadow, spotColor = c.shadow)
+                .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(c.card)
+                .navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).width(38.dp).height(5.dp).clip(CircleShape).background(c.hairline))
             panel()
             SoftButton(
                 primaryLabel, onPrimary, enabled = primaryEnabled,
@@ -512,7 +513,7 @@ internal fun ModeButton(label: String, selected: Boolean, modifier: Modifier, on
     val c = Soft.colors
     val bg = animatedColor(if (selected) c.accent else c.cardMuted, "modeBg")
     val fg = animatedColor(if (selected) Color.White else c.textPrimary, "modeFg")
-    Box(modifier.height(46.dp).clip(Soft.pillShape).background(bg).pressScale(onClick), contentAlignment = Alignment.Center) {
+    Box(modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(bg).pressScale(onClick), contentAlignment = Alignment.Center) {
         Text(label, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
