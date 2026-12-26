@@ -71,6 +71,8 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -583,19 +585,19 @@ private fun LiveAnalysis(
     usualArrival: Int?, commute: Pair<Long, Long>?, monthReport: com.attendance.tracker.report.MonthReport?, maxLunchMin: Int, workDays: Set<java.time.DayOfWeek>,
 ) {
     val c = Soft.colors
-    SoftCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Today", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-            val done = st.status == WorkStatus.DAY_COMPLETE
-            Row(
-                Modifier.clip(Soft.pillShape).background(if (done) c.successSoft else c.dangerSoft).padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (!done) PulseDot(c.danger, true, 5.dp)
-                Text(if (done) "\u2713 DAY CLOSED" else "LIVE", style = MaterialTheme.typography.labelSmall, color = if (done) c.success else c.danger)
-            }
+    // iOS-style section heading above the card, with the live / closed badge at the right.
+    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("TODAY'S TIMELINE", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+        val done = st.status == WorkStatus.DAY_COMPLETE
+        Row(
+            Modifier.clip(Soft.pillShape).background(if (done) c.successSoft else c.dangerSoft).padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!done) PulseDot(c.danger, true, 5.dp)
+            Text(if (done) "\u2713 DAY CLOSED" else "LIVE", style = MaterialTheme.typography.labelSmall, color = if (done) c.success else c.danger)
         }
-        Spacer(Modifier.height(14.dp))
+    }
+    SoftCard {
 
         // Timeline bar: first IN → expected logout (or now, if later)
         val segs = live.segments
@@ -609,7 +611,7 @@ private fun LiveAnalysis(
             val span = (spanEnd - startMs).coerceAtLeast(1).toFloat()
             val track = c.cardMuted
             val colors = segs.map { kindColor(it.kind) }
-            Canvas(Modifier.fillMaxWidth().height(18.dp).clip(Soft.pillShape)) {
+            Canvas(Modifier.fillMaxWidth().height(16.dp).clip(Soft.pillShape)) {
                 drawRect(track)
                 segs.forEachIndexed { i, s ->
                     val x0 = (s.startMs - startMs) / span * size.width
@@ -629,13 +631,17 @@ private fun LiveAnalysis(
                 Text(if (endPlanMs > nowMs) clock12(endPlanMs) else clock12(nowMs), style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
             }
             Spacer(Modifier.height(10.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Legend as columns: coloured dot + name, the time in bold underneath.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 KIND_ORDER.forEach { k ->
                     val sec = live.totals[k] ?: 0L
-                    if (sec > 0 || k == DayTimeline.Kind.OFFICE) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(9.dp).clip(CircleShape).background(kindColor(k)))
-                        Spacer(Modifier.width(6.dp))
-                        Text("${kindLabel(k)} ${fmtDuration(sec)}", style = MaterialTheme.typography.bodySmall, color = c.textPrimary)
+                    if (sec > 0 || k == DayTimeline.Kind.OFFICE) Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(9.dp).clip(CircleShape).background(kindColor(k)))
+                            Spacer(Modifier.width(6.dp))
+                            Text(kindLabel(k), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                        }
+                        Text(fmtDuration(sec), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
                     }
                 }
             }
@@ -775,14 +781,26 @@ private fun LiveAnalysis(
 @Composable
 private fun QuestionCard(title: String, text: String, yes: String, no: String, tint: Color, onYes: () -> Unit, onNo: () -> Unit) {
     val c = Soft.colors
-    SoftCard(color = tint.copy(alpha = 0.10f), padding = 16.dp) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SoftButton(yes, onYes, Modifier.weight(1f), colors = tint.copy(alpha = 0.85f) to tint)
-            SoftGhostButton(no, onNo, Modifier.weight(1f), tint = c.textSecondary, background = c.card)
+    // "You left early · 1h 05m short" → bold title, detail underneath.
+    val head = title.substringBefore(" \u00b7 ")
+    val detail = title.substringAfter(" \u00b7 ", "")
+    SoftCard(color = tint.copy(alpha = 0.12f), padding = 16.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(tint), contentAlignment = Alignment.Center) {
+                Text("\u23F1", fontSize = 20.sp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(head, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
+                if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            }
         }
+        Spacer(Modifier.height(10.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+        Spacer(Modifier.height(14.dp))
+        SoftButton(yes, onYes, colors = tint.copy(alpha = 0.9f) to tint)
+        Spacer(Modifier.height(8.dp))
+        SoftGhostButton(no, onNo, tint = tint, background = c.card)
     }
 }
 
@@ -827,19 +845,14 @@ private fun DutyReasonDialog(onPick: (String) -> Unit, onDismiss: () -> Unit) {
 @Composable
 private fun PunchesCard(punches: List<AttendanceEvent>, timeline: List<AttendanceEvent>, nowMs: Long, onAdd: () -> Unit) {
     val c = Soft.colors
-    SoftCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { CardHeader(painterResource(R.drawable.ic_gate), "Punches today", "Recorded automatically at the gate") }
-            Pill("${punches.size}", c.accent, c.accentSoft)
-        }
-        Spacer(Modifier.height(10.dp))
+    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("PUNCHES TODAY", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = c.textSecondary)
+        Text("${punches.size}", style = MaterialTheme.typography.labelLarge, color = c.accent)
+    }
+    SoftCard(padding = 4.dp) {
         if (punches.isEmpty()) {
             Text("No punches yet. Your first IN is recorded as soon as you enter the office.",
-                style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
-        }
-        if (punches.any { it.type == EventType.CHECK_OUT }) {
-            Text("Tap an OUT to mark that outing as On duty", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-            Spacer(Modifier.height(4.dp))
+                Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
         }
         punches.forEachIndexed { i, e ->
             val isIn = e.type == EventType.CHECK_IN
@@ -850,12 +863,13 @@ private fun PunchesCard(punches: List<AttendanceEvent>, timeline: List<Attendanc
             val approx = e.detail.contains("approximate")
             var fixOpen by remember { mutableStateOf(false) }
             if (fixOpen) PunchSheet(e) { fixOpen = false }
-            Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale { fixOpen = true }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (isIn) "IN" else "OUT",
-                    Modifier.width(50.dp).clip(Soft.pillShape).background(if (isIn) c.successSoft else c.dangerSoft).padding(vertical = 5.dp),
-                    color = if (isIn) c.success else c.danger, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
-                )
+            if (i > 0) Box(Modifier.padding(start = 66.dp).fillMaxWidth().height(0.5.dp).background(c.hairline))
+            Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale { fixOpen = true }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Rounded icon square: green arrow in, red arrow out (the word is kept for screen readers).
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(if (isIn) c.successSoft else c.dangerSoft)
+                    .semantics { contentDescription = if (isIn) "IN" else "OUT" }, contentAlignment = Alignment.Center) {
+                    Text(if (isIn) "\u2198" else "\u2197", color = if (isIn) c.success else c.danger, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text((if (approx) "~" else "") + clock12(e.timeMs), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
@@ -897,10 +911,21 @@ private fun PunchesCard(punches: List<AttendanceEvent>, timeline: List<Attendanc
                     color = c.textSecondary, style = MaterialTheme.typography.labelMedium)
             }
         }
-        Spacer(Modifier.height(8.dp))
-        MiniAction("+ Add missed punch", onAdd)
+        if (punches.isNotEmpty()) Box(Modifier.padding(start = 66.dp).fillMaxWidth().height(0.5.dp).background(c.hairline))
+        Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale { onAdd() }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(c.accentSoft), contentAlignment = Alignment.Center) {
+                Text("+", color = c.accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(12.dp))
+            Text("Add missed punch", style = MaterialTheme.typography.titleMedium, color = c.accent)
+        }
     }
+    Text(
+        if (punches.any { it.type == EventType.CHECK_OUT }) "Tap a punch to edit it. Tap an OUT to mark that outing as On duty." else "Tap a punch to edit it.",
+        Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
+    )
 }
+
 
 /** Where the phone thinks you are right now (shown under Settings \u2192 Auto-punch). */
 @Composable
