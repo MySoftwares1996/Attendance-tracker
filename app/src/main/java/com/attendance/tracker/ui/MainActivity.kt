@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -300,28 +301,34 @@ private fun SoftNavBar(selected: Int, onSelect: (Int) -> Unit, modifier: Modifie
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NavItem(rememberVectorPainter(Icons.Filled.Home), "Today", selected == 0, Modifier.weight(1f)) { onSelect(0) }
-            NavItem(rememberVectorPainter(Icons.Filled.DateRange), "History", selected == 1, Modifier.weight(1f)) { onSelect(1) }
-            NavItem(rememberVectorPainter(Icons.Filled.Star), "Insights", selected == 3, Modifier.weight(1f)) { onSelect(3) }
-            NavItem(androidx.compose.ui.res.painterResource(com.attendance.tracker.R.drawable.ic_rupee), "Salary", selected == 4, Modifier.weight(1f)) { onSelect(4) }
-            NavItem(rememberVectorPainter(Icons.Filled.Settings), "Settings", selected == 2, Modifier.weight(1f)) { onSelect(2) }
+            NavItem(rememberVectorPainter(Icons.Filled.Home), "Today", selected == 0, Modifier) { onSelect(0) }
+            NavItem(rememberVectorPainter(Icons.Filled.DateRange), "History", selected == 1, Modifier) { onSelect(1) }
+            NavItem(rememberVectorPainter(Icons.Filled.Star), "Insights", selected == 3, Modifier) { onSelect(3) }
+            NavItem(androidx.compose.ui.res.painterResource(com.attendance.tracker.R.drawable.ic_rupee), "Salary", selected == 4, Modifier) { onSelect(4) }
+            NavItem(rememberVectorPainter(Icons.Filled.Settings), "Settings", selected == 2, Modifier) { onSelect(2) }
         }
     }
 }
 
 @Composable
-private fun NavItem(icon: androidx.compose.ui.graphics.painter.Painter, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun RowScope.NavItem(icon: androidx.compose.ui.graphics.painter.Painter, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = Soft.colors
     val bg = animatedColor(if (selected) c.accentSoft else Color.Transparent, "navBg")
     val fg = animatedColor(if (selected) c.accent else c.textSecondary, "navFg")
-    val lift by androidx.compose.animation.core.animateFloatAsState(if (selected) 1.08f else 1f,
-        androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 380f), label = "navLift")
-    Box(modifier.fillMaxHeight().padding(vertical = 6.dp, horizontal = 2.dp).clip(RoundedCornerShape(27.dp)).background(bg).pressScale(onClick), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(icon, label, tint = fg, modifier = Modifier.size(24.dp).scale(lift))
-            Spacer(Modifier.height(2.dp))
-            Text(label, color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium)
+    // Expanding pill: the chosen tab grows to make room for its name; the others shrink to icons.
+    val grow by androidx.compose.animation.core.animateFloatAsState(if (selected) 2.1f else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 320f), label = "navGrow")
+    val labelAlpha by androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f,
+        androidx.compose.animation.core.tween(if (selected) 220 else 90, delayMillis = if (selected) 80 else 0), label = "navLabel")
+    Box(modifier.weight(grow).fillMaxHeight().padding(vertical = 8.dp, horizontal = 2.dp).clip(RoundedCornerShape(27.dp)).background(bg).pressScale(onClick),
+        contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Icon(icon, label, tint = fg, modifier = Modifier.size(24.dp))
+            if (labelAlpha > 0.01f) {
+                Spacer(Modifier.width(6.dp))
+                Text(label, color = fg.copy(alpha = labelAlpha), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            }
         }
     }
 }
