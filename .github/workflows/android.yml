@@ -65,7 +65,7 @@ jobs:
           echo "OTA manifest URL override = '${UPDATE_MANIFEST_URL}' (blank means this repo's latest release)"
 
       - name: Unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebugAndroidTest
 
       - name: Build APK
         env:

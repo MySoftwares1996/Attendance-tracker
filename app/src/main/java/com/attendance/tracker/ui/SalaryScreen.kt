@@ -228,7 +228,7 @@ fun SalaryScreen() {
             }
         } else {
             SoftCard {
-                CardHeader(painterResource(R.drawable.ic_rupee), "Set up your salary", "Takes a minute \u00b7 stays on this phone", c.success, c.successSoft)
+                CardTitle("Set up your salary", "Takes a minute \u00b7 stays on this phone")
                 Spacer(Modifier.height(8.dp))
                 Text("Enter your monthly salary and the deductions on your payslip. The app then works out your take-home from your real attendance.",
                     style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
@@ -331,7 +331,7 @@ private fun BreakdownCard(title: String, lines: List<PayLine>, color: Color, sig
 private fun AttendanceBasis(r: MonthReport) {
     val c = Soft.colors
     SoftCard {
-        CardHeader(painterResource(R.drawable.ic_clock), "Based on your attendance", r.month.format(monthFmt))
+        CardTitle("Based on your attendance", r.month.format(monthFmt))
         Spacer(Modifier.height(8.dp))
         InfoLine("Working days (excl. holidays)", "${r.workingDays}")
         InfoLine("Days present", "${r.presentDays}")
@@ -595,7 +595,7 @@ private fun CreditedCard(month: YearMonth, estimate: Double, slip: com.attendanc
     val key = month.toString()
     var text by remember(key) { mutableStateOf(AttendanceController.settings.creditedPay[key]?.let { "%.0f".format(it) } ?: "") }
     SoftCard {
-        CardHeader(painterResource(R.drawable.ic_rupee), "Actually credited", "From your bank / payslip for ${month.format(monthFmt)}", c.accent, c.accentSoft)
+        CardTitle("Actually credited", "From your bank / payslip for ${month.format(monthFmt)}")
         Spacer(Modifier.height(10.dp))
         SoftField("Amount credited (\u20B9)", text, keyboard = androidx.compose.ui.text.input.KeyboardType.Number) { v ->
             text = v.filter { it.isDigit() || it == '.' }
@@ -634,7 +634,7 @@ private fun ClaimsCard(report: MonthReport, rules: SalaryRules) {
     val otAmt = ot.sumOf { it.second / 3600.0 * rules.overtimeRatePerHour }
     val trKm = travel.sumOf { it.third }
     SoftCard {
-        CardHeader(painterResource(R.drawable.ic_clock), "Claims", report.month.format(monthFmt), Hue.Duty, Color(0x1F6A4FE8))
+        CardTitle("Claims", report.month.format(monthFmt))
         Spacer(Modifier.height(8.dp))
         if (ot.isNotEmpty()) InfoLine("Overtime ${ot.size} day${if (ot.size == 1) "" else "s"} \u00b7 ${fmtDuration(ot.sumOf { it.second })}",
             if (rules.overtimeRatePerHour > 0) rs(otAmt) else "set OT rate")

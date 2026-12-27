@@ -21,6 +21,7 @@ android {
         targetSdk = 36
         versionCode = ciBuildNumber
         versionName = "1.0.$ciBuildNumber"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
     }
 
@@ -92,4 +93,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Real org.json for unit tests (Android's copy is a stub off-device)
     testImplementation("org.json:json:20240303")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 }

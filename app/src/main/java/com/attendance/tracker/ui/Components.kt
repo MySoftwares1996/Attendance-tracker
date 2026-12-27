@@ -201,6 +201,15 @@ fun CardHeader(icon: Painter, title: String, subtitle: String? = null, tint: Col
     }
 }
 
+/** Plain card title (no icon bubble): the iOS-style heading used inside cards. */
+@Composable
+fun CardTitle(title: String, subtitle: String? = null) {
+    Column {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = Soft.colors.textPrimary)
+        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Soft.colors.textSecondary)
+    }
+}
+
 @Composable
 fun Pill(text: String, color: Color, background: Color, modifier: Modifier = Modifier) {
     Text(

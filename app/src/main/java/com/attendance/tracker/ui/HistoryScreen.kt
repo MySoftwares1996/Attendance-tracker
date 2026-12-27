@@ -369,7 +369,7 @@ private fun MonthCalendar(r: MonthReport, selected: LocalDate, picked: Set<Local
 private fun MonthSummary(r: MonthReport, onPdf: () -> Unit, onCsv: () -> Unit, onImage: () -> Unit) {
     val c = Soft.colors
     SoftCard {
-        CardHeader(painterResource(R.drawable.ic_clock), "${r.month.format(monthTitle)} summary")
+        CardTitle("${r.month.format(monthTitle)} summary")
         Spacer(Modifier.height(10.dp))
         InfoLine("Days present", "${r.presentDays}")
         InfoLine("Average per day", r.avgSec?.let { fmtDuration(it) } ?: "\u2014")
