@@ -27,6 +27,11 @@ def tap(label, last=False, required=True):
     adb("shell", "input", "tap", str((b[0]+b[2])//2), str((b[1]+b[3])//2))
     return True
 
+def alive(step):
+    pid = adb("shell", "pidof", PKG).strip()
+    print(f"     [{step}] process {pid or 'GONE'}")
+    return pid
+
 def shot(name):
     with open(f"shots/{name}.png", "wb") as f: f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
 
@@ -75,9 +80,10 @@ swipe(w*.85, h*.45, w*.15, h*.45); expect("Calendar", "swipe Today to History");
 swipe(w*.60, h*.45, w*.45, h*.45, 700); expect("Calendar", "a small drag springs back to History")
 swipe(w*.15, h*.45, w*.85, h*.45); expect("NET", "swipe back to Today")
 
-swipe(w*.5, h*.7, w*.5, h*.25); swipe(w*.5, h*.7, w*.5, h*.25); absent("NET", "Today scrolled down")
-tap("History", last=True); time.sleep(2); tap("Today", last=True); time.sleep(2); absent("NET", "Today keeps its place after a visit to History")
-tap("Today", last=True); time.sleep(2); expect("NET", "tapping Today again returns to the top")
+expect("Hello", "Today starts at the top")
+swipe(w*.5, h*.7, w*.5, h*.25); swipe(w*.5, h*.7, w*.5, h*.25); absent("Hello", "Today scrolled down"); shot("06b-scrolled")
+tap("History", last=True); time.sleep(2); tap("Today", last=True); time.sleep(2); absent("Hello", "Today keeps its place after a visit to History")
+tap("Today", last=True); time.sleep(2); expect("Hello", "tapping Today again returns to the top")
 
 tap("Settings", last=True); time.sleep(3); shot("07-settings")
 home = texts(); rows = [t for t in home if t not in ("Settings", "Today", "History", "Insights", "Salary")]
@@ -85,7 +91,7 @@ print("settings home:", home[:40])
 for label in ("Work", "Punch", "Notif", "App", "Data"):
     hit = next((t for t in home if t.lower().startswith(label.lower())), None)
     if hit: print("opening", hit); tap(hit); break
-time.sleep(2); shot("08-settings-inner"); print("inner:", texts()[:12])
+alive("before opening"); time.sleep(2); alive("after opening"); shot("08-settings-inner"); print("inner:", texts()[:12]); alive("after reading")
 swipe(w*.15, h*.45, w*.85, h*.45); shot("09-inner-swipe-locked")
 adb("shell", "input", "keyevent", "4"); time.sleep(2); shot("10-settings-back")
 if set(texts()) & set(rows[:6]) == set(): bad.append("Back from an inner Settings page did not return to the Settings home")
@@ -99,6 +105,9 @@ adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(4); shot("12-dark-toda
 tap("History", last=True); time.sleep(2); shot("13-dark-history")
 gfx = adb("shell", "dumpsys", "gfxinfo", PKG)
 print("\n".join(l for l in gfx.splitlines() if re.search(r"Total frames|Janky frames:|percentile", l))[:700])
+full = adb("logcat", "-d", "-b", "all")
+hits = [l for l in full.splitlines() if re.search(r"FATAL|ANR in|am_kill|am_crash|am_proc_died|am_anr|has died|Force removing|lowmemorykiller|tombstone|Fatal signal|StackOverflow|OutOfMemory", l)]
+print("process log:"); print("\n".join(l[:260] for l in hits[-25:]))
 log = adb("logcat", "-d", "-b", "crash")
 if "FATAL EXCEPTION" in log and PKG in log: bad.append("CRASH:\n" + log[-3500:])
 try:
