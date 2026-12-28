@@ -45,6 +45,7 @@ import com.attendance.tracker.report.DayState
 import com.attendance.tracker.report.MonthReport
 import com.attendance.tracker.report.MonthReports
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.Instant
@@ -235,16 +236,19 @@ fun InsightsScreen(onOpenSetup: (String) -> Unit) {
     val c = Soft.colors
     // Month-wise on the current month by default.
     var period by remember { mutableStateOf(YearMonth.now().let { Period(it.atDay(1), it.atEndOfMonth(), true) }) }
-    var data by remember { mutableStateOf<InsightsData?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    // Start from the last result, so opening the tab shows figures at once instead of placeholders.
+    var data by remember { mutableStateOf(BgCache.values["insights"] as? InsightsData) }
+    var loading by remember { mutableStateOf(false) }
     LaunchedEffect(period) {
-        loading = true
-        data = withContext(Dispatchers.IO) { runCatching { load(period) }.getOrNull() } ?: data
         loading = false
+        val slow = launch { kotlinx.coroutines.delay(300); loading = true }
+        data = withContext(Dispatchers.IO) { runCatching { load(period) }.getOrNull() } ?: data
+        data?.let { BgCache.values["insights"] = it }
+        slow.cancel(); loading = false
     }
 
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberTabScroll(3)).padding(horizontal = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.padding(top = 6.dp, start = 2.dp)) {
@@ -255,7 +259,10 @@ fun InsightsScreen(onOpenSetup: (String) -> Unit) {
         if (d == null) {
             SkeletonCards(2)
         } else {
-            if (loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.accent, trackColor = c.accentSoft)
+            // The line keeps its space, so nothing below jumps when it comes and goes.
+            Box(Modifier.fillMaxWidth().height(3.dp)) {
+                if (loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.accent, trackColor = c.accentSoft)
+            }
             val per = d.period
             val m = d.cur; val lm = d.prev
             val shortName = if (per.monthWise) per.month.format(java.time.format.DateTimeFormatter.ofPattern(if (per.month.year == LocalDate.now().year) "MMMM" else "MMMM yyyy"))

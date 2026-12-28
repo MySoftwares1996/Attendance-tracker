@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
 fun UpdateBanner() {
     val st by UpdateManager.state.collectAsStateWithLifecycle()
     val visible = st is UpdateState.Available || st is UpdateState.Downloading || st is UpdateState.Installing
-    AnimatedVisibility(visible, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+    AnimatedVisibility(visible, enter = Motion.open, exit = Motion.close) {
         SoftCard(color = Soft.colors.accentSoft) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconBubble(painterResource(R.drawable.ic_system_update), Soft.colors.card, Soft.colors.accent)

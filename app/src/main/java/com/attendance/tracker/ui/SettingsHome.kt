@@ -99,7 +99,7 @@ internal fun <T> MiniChips(options: List<Pair<String, T>>, selected: T, onSelect
         options.forEach { (label, value) ->
             val on = value == selected
             Text(label,
-                Modifier.clip(Soft.pillShape).background(if (on) c.accent else c.cardMuted).pressScale { onSelect(value) }
+                Modifier.clip(Soft.pillShape).background(animatedColor(if (on) c.accent else c.cardMuted, "chip")).pressScale { onSelect(value) }
                     .padding(horizontal = 13.dp, vertical = 7.dp),
                 style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else c.textPrimary)
         }
@@ -123,12 +123,11 @@ internal fun ActionChip(label: String, danger: Boolean = false, onClick: () -> U
 internal fun <T> Segmented(options: List<Pair<String, T>>, selected: T, onSelect: (T) -> Unit) {
     val c = Soft.colors
     val dark = c.card.luminance() < 0.5f
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.cardMuted).padding(3.dp)) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.cardMuted).padding(3.dp)
+        .slidingThumb(options.size, options.indexOfFirst { it.second == selected }, 11.dp, if (dark) Color(0xFF636366) else Color.White)) {
         options.forEach { (label, value) ->
             val on = value == selected
-            val thumb = animatedColor(if (on) (if (dark) Color(0xFF636366) else Color.White) else Color.Transparent, "seg")
-            Box(Modifier.weight(1f).then(if (on) Modifier.shadow(2.dp, RoundedCornerShape(11.dp)) else Modifier)
-                .clip(RoundedCornerShape(11.dp)).background(thumb)
+            Box(Modifier.weight(1f)
                 .pressScale { onSelect(value) }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
                 Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                     color = c.textPrimary, maxLines = 1)

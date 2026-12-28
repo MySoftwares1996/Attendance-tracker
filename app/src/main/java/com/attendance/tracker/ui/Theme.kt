@@ -129,7 +129,8 @@ private val BaseTypography = Typography(
 )
 
 private val AppTypography = BaseTypography.let { t ->
-    fun TextStyle.f() = copy(fontFamily = Inter)
+    // Every digit has the same width, so ticking times and rolling figures do not wobble.
+    fun TextStyle.f() = copy(fontFamily = Inter, fontFeatureSettings = "tnum")
     t.copy(displaySmall = t.displaySmall.f(), headlineMedium = t.headlineMedium.f(), headlineSmall = t.headlineSmall.f(),
         titleLarge = t.titleLarge.f(), titleMedium = t.titleMedium.f(), titleSmall = t.titleSmall.f(),
         bodyLarge = t.bodyLarge.f(), bodyMedium = t.bodyMedium.f(), bodySmall = t.bodySmall.f(),

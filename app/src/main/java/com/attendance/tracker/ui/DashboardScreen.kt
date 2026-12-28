@@ -245,7 +245,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
     if (dutyOpen) DutyReasonDialog(onPick = { AttendanceController.confirmPendingDuty(it); dutyOpen = false }, onDismiss = { dutyOpen = false })
 
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberTabScroll(0)).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // ── header: small caps date, large title, live time in a capsule (iOS large-title style) ──
@@ -263,7 +263,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
         }
 
         // ── paused / setup problems ──
-        AnimatedVisibility(!st.trackingOn, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        AnimatedVisibility(!st.trackingOn, enter = Motion.open, exit = Motion.close) {
             Row(
                 Modifier.fillMaxWidth().clip(Soft.tileShape).background(c.dangerSoft).padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -285,7 +285,7 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
             }
         }
         health?.let { h ->
-            AnimatedVisibility(st.trackingOn && h.score < 85, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+            AnimatedVisibility(st.trackingOn && h.score < 85, enter = Motion.open, exit = Motion.close) {
                 NoticeCard(
                     rememberVectorPainter(Icons.Filled.Warning),
                     "Auto-punch health ${h.score}/100 · ${h.problems} thing${if (h.problems == 1) "" else "s"} to fix",
@@ -470,8 +470,8 @@ private fun lunchLine(plan: DayPlan?, maxMin: Int): String {
 @Composable
 private fun LiveHero(status: WorkStatus, tracking: Boolean, officeName: String?, plan: DayPlan?, live: LiveDay, firstInMs: Long?) {
     val (g1, g2) = statusGradient(status)
-    val a = animatedColor(g1, "heroA")
-    val b = animatedColor(g2, "heroB")
+    val a = animatedColor(g1, "heroA", 700)
+    val b = animatedColor(g2, "heroB", 700)
     val white = Color.White
     val soft = Color.White.copy(alpha = 0.82f)
     val shape = RoundedCornerShape(32.dp)
@@ -498,14 +498,14 @@ private fun LiveHero(status: WorkStatus, tracking: Boolean, officeName: String?,
         }
         Spacer(Modifier.height(14.dp))
         // Ring = progress through the working day (arrival → expected logout)
-        val p by animateFloatAsState(live.dayProgress, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 120f), label = "ring")
+        val p = animateFloatAsState(live.dayProgress, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 120f), label = "ring")
         Box(Modifier.size(176.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val sw = 14.dp.toPx()
                 val d = size.minDimension - sw
                 val tl = Offset((size.width - d) / 2, (size.height - d) / 2)
                 drawArc(Color.White.copy(alpha = 0.22f), 0f, 360f, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
-                drawArc(Color.White, -90f, 360f * p, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
+                drawArc(Color.White, -90f, 360f * p.value, false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(hms(live.workedSec), color = white, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
