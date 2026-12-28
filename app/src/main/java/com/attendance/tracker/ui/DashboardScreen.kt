@@ -184,9 +184,10 @@ fun DashboardScreen(onOpenSetup: () -> Unit) {
     var permTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
 
-    var health by remember { mutableStateOf<HealthReport?>(null) }
+    // Starts from the last result, so the health notice doesn't pop in and push the page down on every visit.
+    var health by remember { mutableStateOf(BgCache.values["health"] as? HealthReport) }
     LaunchedEffect(permTick, st.trackingOn) {
-        while (true) { health = runCatching { HealthCheck.run(ctx) }.getOrNull(); delay(60_000) }
+        while (true) { health = runCatching { HealthCheck.run(ctx) }.getOrNull()?.also { BgCache.values["health"] = it } ?: health; delay(60_000) }
     }
 
     val fine = remember(permTick) { granted(ctx, Manifest.permission.ACCESS_FINE_LOCATION) }

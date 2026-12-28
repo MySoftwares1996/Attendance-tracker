@@ -49,7 +49,7 @@ for p in ("ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_L
     adb("shell", "pm", "grant", PKG, "android.permission." + p)
 adb("shell", "dumpsys", "deviceidle", "whitelist", "+" + PKG)
 adb("shell", "settings", "put", "secure", "location_mode", "3")
-office = '{&quot;name&quot;:&quot;Test office&quot;,&quot;lat&quot;:17.44,&quot;lng&quot;:78.38,&quot;radius&quot;:80,&quot;polygon&quot;:[],&quot;gates&quot;:[]}'
+office = '{&quot;name&quot;:&quot;Test office&quot;,&quot;lat&quot;:17.44,&quot;lng&quot;:78.38,&quot;r&quot;:80,&quot;poly&quot;:[],&quot;gates&quot;:[]}'
 def prefs(name, body):
     adb("shell", "run-as", PKG, "sh", "-c", f"'mkdir -p shared_prefs && cat > shared_prefs/{name}.xml'",
         inp=f'<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map>{body}</map>')
@@ -82,9 +82,9 @@ tap("Today", last=True); time.sleep(2); expect("NET", "tapping Today again retur
 tap("Settings", last=True); time.sleep(3); shot("07-settings")
 home = texts(); rows = [t for t in home if t not in ("Settings", "Today", "History", "Insights", "Salary")]
 print("settings home:", home[:40])
-for label in ("Work", "Work & hours", "Work schedule", "Punching", "Notifications", "App", "Data"):
+for label in ("Work", "Punch", "Notif", "App", "Data"):
     hit = next((t for t in home if t.lower().startswith(label.lower())), None)
-    if hit: tap(hit); break
+    if hit: print("opening", hit); tap(hit); break
 time.sleep(2); shot("08-settings-inner"); print("inner:", texts()[:12])
 swipe(w*.15, h*.45, w*.85, h*.45); shot("09-inner-swipe-locked")
 adb("shell", "input", "keyevent", "4"); time.sleep(2); shot("10-settings-back")
@@ -101,5 +101,14 @@ gfx = adb("shell", "dumpsys", "gfxinfo", PKG)
 print("\n".join(l for l in gfx.splitlines() if re.search(r"Total frames|Janky frames:|percentile", l))[:700])
 log = adb("logcat", "-d", "-b", "crash")
 if "FATAL EXCEPTION" in log and PKG in log: bad.append("CRASH:\n" + log[-3500:])
+try:
+    import base64, glob, io
+    from PIL import Image
+    fs = sorted(glob.glob("shots/*.png")); im = [Image.open(f).convert("RGB").resize((324, 720)) for f in fs]
+    cols = 7; sheet = Image.new("RGB", (330 * cols, 726 * -(-len(im) // cols)), "red")
+    for i, x in enumerate(im): sheet.paste(x, (330 * (i % cols), 726 * (i // cols)))
+    b = io.BytesIO(); sheet.save(b, "WEBP", quality=60); e = base64.b64encode(b.getvalue()).decode()
+    for i in range(0, len(e), 4000): print("SHEET:" + e[i:i+4000])
+except Exception as x: print("no sheet:", x)
 print(f"\n{len(bad)} problems"); print("\n".join("- " + b for b in bad))
 sys.exit(1 if bad else 0)
