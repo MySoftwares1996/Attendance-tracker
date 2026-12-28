@@ -72,6 +72,8 @@ adb("shell", "dumpsys", "gfxinfo", PKG, "reset")
 
 tap("History", last=True); time.sleep(2); shot("02-history"); expect("Calendar", "tap History")
 tap("Days"); time.sleep(2); shot("03-history-days")
+if tap(time.strftime("%-d %b %Y"), required=False):
+    time.sleep(2); shot("03b-day-open"); expect("Missed punch", "a day row opens into its card")
 tap("Insights", last=True); time.sleep(3); shot("04-insights"); expect("Date range", "tap Insights")
 tap("Salary", last=True); time.sleep(3); shot("05-salary"); expect("salary", "tap Salary")
 tap("Today", last=True); time.sleep(2); expect("NET", "tap Today (from the far side)")

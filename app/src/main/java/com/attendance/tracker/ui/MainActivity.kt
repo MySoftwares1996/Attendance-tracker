@@ -208,15 +208,15 @@ private fun MainContent() {
     val tab = pending ?: order[pager.currentPage]
     LaunchedEffect(pager) { snapshotFlow { order[pager.settledPage] }.collect { UiChrome.activeTab = it } }
 
-    // A tap fades the old page out, builds the new one while nothing is visible, then lets it rise in.
+    // The old page stays up while the new one is being built, then the new one fades and rises in: never a blank gap.
     fun open(target: Int) {
         if (target == tab) return
         switching?.cancel()
         pending = target
         switching = scope.launch {
             try {
-                shown.animateTo(0f, tween(80))
                 if (target != 2) UiChrome.settingsPage = Page.SUMMARY
+                shown.snapTo(0f)
                 pager.scrollToPage(order.indexOf(target))
                 withFrameNanos { }
                 pending = null
