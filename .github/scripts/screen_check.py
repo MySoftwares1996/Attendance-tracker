@@ -5,7 +5,7 @@ os.makedirs("shots", exist_ok=True)
 bad = []
 
 def adb(*a, inp=None, check=False):
-    return subprocess.run(["adb", *a], input=inp, capture_output=True, text=True, check=check).stdout
+    return subprocess.run(["adb", *a], input=inp, capture_output=True, text=True, errors="replace", check=check).stdout
 
 def nodes():
     for _ in range(6):
@@ -71,10 +71,20 @@ shot("01-today"); expect("NET", "Today opens")
 # The greeting changes with the time of day; it marks the very top of Today.
 TOP = next((t for t in texts() if t == "Hello" or t.startswith("Good ")), None)
 if not TOP: bad.append(f"no greeting at the top of Today: {texts()[:12]}"); TOP = "Hello"
-jobs = adb("shell", "dumpsys", "jobscheduler")
-n = len(re.findall(r"JOB #\S+: .*" + re.escape(PKG) + r"/androidx\.work", jobs))
-print(f"background jobs scheduled: {n}")
-if not n: bad.append("no background (WorkManager) job is scheduled")
+jobs = adb("shell", "dumpsys", "jobscheduler", PKG)
+heads = [l.strip() for l in jobs.splitlines() if "JOB #" in l and PKG in l]
+print("background jobs:"); print("\n".join("  " + l[:200] for l in heads[:8]))
+work = [l for l in heads if "androidx.work" in l]
+if not work: bad.append("no background (WorkManager) job is scheduled")
+for l in work:   # run each one now instead of waiting 15 minutes
+    m = re.search(r"JOB #(?:@?[\w.]+[:@/])*u\d+a\d+/(\d+)", l)
+    if not m: continue
+    for ns in (["-n", "androidx.work.systemjobscheduler"], []):
+        print("  run:", adb("shell", "cmd", "jobscheduler", "run", "-f", *ns, PKG, m.group(1)).strip()[:160])
+time.sleep(4)
+done = [l for l in adb("logcat", "-d").splitlines() if "WM-WorkerWrapper" in l]
+print("\n".join("  " + l[:220] for l in done[-6:]))
+if not any("SUCCESS" in l for l in done): bad.append("no background job finished successfully")
 adb("shell", "dumpsys", "gfxinfo", PKG, "reset")
 
 tap("History", last=True); time.sleep(2); shot("02-history"); expect("Calendar", "tap History")
