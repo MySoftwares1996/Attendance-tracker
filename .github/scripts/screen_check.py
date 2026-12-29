@@ -62,6 +62,7 @@ prefs("welcome", '<boolean name="done" value="true" />')
 prefs("attendance_settings", f'<string name="office">{office}</string><boolean name="onboarded" value="true" />')
 
 adb("logcat", "-c")
+system = adb("shell", "pidof", "system_server").strip()
 adb("shell", "am", "start", "-W", "-n", f"{PKG}/.ui.MainActivity"); time.sleep(8)
 for _ in range(3):   # permission page, if anything is still pending
     if not (tap("All set — continue", required=False) or tap("Continue", required=False)): break
@@ -72,19 +73,20 @@ shot("01-today"); expect("NET", "Today opens")
 TOP = next((t for t in texts() if t == "Hello" or t.startswith("Good ")), None)
 if not TOP: bad.append(f"no greeting at the top of Today: {texts()[:12]}"); TOP = "Hello"
 jobs = adb("shell", "dumpsys", "jobscheduler", PKG)
-heads = [l.strip() for l in jobs.splitlines() if "JOB #" in l and PKG in l]
+heads = [l.strip() for l in jobs.splitlines() if l.strip().startswith("JOB ") and PKG in l]
 print("background jobs:"); print("\n".join("  " + l[:200] for l in heads[:8]))
 work = [l for l in heads if "androidx.work" in l]
 if not work: bad.append("no background (WorkManager) job is scheduled")
 for l in work:   # run each one now instead of waiting 15 minutes
-    m = re.search(r"JOB #(?:@?[\w.]+[:@/])*u\d+a\d+/(\d+)", l)
+    m = re.search(r"u\d+a\d+/(\d+)", l)
     if not m: continue
     for ns in (["-n", "androidx.work.systemjobscheduler"], []):
         print("  run:", adb("shell", "cmd", "jobscheduler", "run", "-f", *ns, PKG, m.group(1)).strip()[:160])
 time.sleep(4)
-done = [l for l in adb("logcat", "-d").splitlines() if "WM-WorkerWrapper" in l]
+done = [l for l in adb("logcat", "-d").splitlines() if "WM-WorkerWrapper" in l and PKG in l]
+if not heads: print(jobs[:1500])
 print("\n".join("  " + l[:220] for l in done[-6:]))
-if not any("SUCCESS" in l for l in done): bad.append("no background job finished successfully")
+if not any("SUCCESS" in l and PKG in l for l in done): bad.append("no background job finished successfully")
 adb("shell", "dumpsys", "gfxinfo", PKG, "reset")
 
 tap("History", last=True); time.sleep(2); shot("02-history"); expect("Calendar", "tap History")
@@ -138,5 +140,6 @@ try:
     b = io.BytesIO(); sheet.save(b, "WEBP", quality=60); e = base64.b64encode(b.getvalue()).decode()
     for i in range(0, len(e), 4000): print("SHEET:" + e[i:i+4000])
 except Exception as x: print("no sheet:", x)
+if adb("shell", "pidof", "system_server").strip() != system: bad.append("EMULATOR RESTARTED: Android itself restarted during the run, so this result does not count; run it again")
 print(f"\n{len(bad)} problems"); print("\n".join("- " + b for b in bad))
 sys.exit(1 if bad else 0)
