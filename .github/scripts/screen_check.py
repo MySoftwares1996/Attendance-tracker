@@ -68,6 +68,13 @@ for _ in range(3):   # permission page, if anything is still pending
     time.sleep(2)
 w, h = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
 shot("01-today"); expect("NET", "Today opens")
+# The greeting changes with the time of day; it marks the very top of Today.
+TOP = next((t for t in texts() if t == "Hello" or t.startswith("Good ")), None)
+if not TOP: bad.append(f"no greeting at the top of Today: {texts()[:12]}"); TOP = "Hello"
+jobs = adb("shell", "dumpsys", "jobscheduler")
+n = len(re.findall(r"JOB #\S+: .*" + re.escape(PKG) + r"/androidx\.work", jobs))
+print(f"background jobs scheduled: {n}")
+if not n: bad.append("no background (WorkManager) job is scheduled")
 adb("shell", "dumpsys", "gfxinfo", PKG, "reset")
 
 tap("History", last=True); time.sleep(2); shot("02-history"); expect("Calendar", "tap History")
@@ -82,10 +89,10 @@ swipe(w*.85, h*.45, w*.15, h*.45); expect("Calendar", "swipe Today to History");
 swipe(w*.60, h*.45, w*.45, h*.45, 700); expect("Calendar", "a small drag springs back to History")
 swipe(w*.15, h*.45, w*.85, h*.45); expect("NET", "swipe back to Today")
 
-expect("Hello", "Today starts at the top")
-swipe(w*.5, h*.7, w*.5, h*.25); swipe(w*.5, h*.7, w*.5, h*.25); absent("Hello", "Today scrolled down"); shot("06b-scrolled")
-tap("History", last=True); time.sleep(2); tap("Today", last=True); time.sleep(2); absent("Hello", "Today keeps its place after a visit to History")
-tap("Today", last=True); time.sleep(2); expect("Hello", "tapping Today again returns to the top")
+expect(TOP, "Today starts at the top")
+swipe(w*.5, h*.7, w*.5, h*.25); swipe(w*.5, h*.7, w*.5, h*.25); absent(TOP, "Today scrolled down"); shot("06b-scrolled")
+tap("History", last=True); time.sleep(2); tap("Today", last=True); time.sleep(2); absent(TOP, "Today keeps its place after a visit to History")
+tap("Today", last=True); time.sleep(2); expect(TOP, "tapping Today again returns to the top")
 
 tap("Settings", last=True); time.sleep(3); shot("07-settings")
 home = texts(); rows = [t for t in home if t not in ("Settings", "Today", "History", "Insights", "Salary")]
