@@ -1,5 +1,9 @@
 package com.attendance.tracker.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -77,7 +81,7 @@ fun HistoryScreen() {
     var picking by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf(setOf<LocalDate>()) }
     var markTick by remember { mutableStateOf(0) }
-    val report = rememberInBackground(month, st.today, st.status, markTick) { MonthReports.build(month) }
+    val report = rememberCachedInBackground("report-$month", month, st.today, st.status, markTick) { MonthReports.build(month) }
     fun dayData(d: LocalDate): Triple<LocalDate, com.attendance.tracker.DaySummary, List<AttendanceEvent>> {
         val zone = ZoneId.systemDefault()
         val from = d.atStartOfDay(zone).toInstant().toEpochMilli()
@@ -120,8 +124,11 @@ fun HistoryScreen() {
             }
         }
     } ?: emptyList()
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    OnTabReselected(1) { list.animateScrollToItem(0) }
     LazyColumn(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+        state = list,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
@@ -253,7 +260,9 @@ fun HistoryScreen() {
                 }
             }
             items(days, key = { it.first.toString() }) { (day, sum, events) ->
-                DayCard(day, sum, events, expandedByDefault = false, compact = true)
+                Box(Modifier.animateItem(fadeInSpec = tween(220), placementSpec = Motion.glide(), fadeOutSpec = tween(120))) {
+                    DayCard(day, sum, events, expandedByDefault = false, compact = true)
+                }
             }
         }
         item { Spacer(Modifier.height(NavBarClearance)) }
@@ -412,7 +421,7 @@ private fun DayCard(day: LocalDate, sum: com.attendance.tracker.DaySummary, even
     val away = 0L
     val net = if (hasPunch) AttendanceController.netWorkedSec(events, close, day) else 0L
     val overtime = com.attendance.tracker.core.WorkedTime.overtimeSec(net, AttendanceController.netTargetSec(day)).takeIf { hasPunch } ?: 0L
-    if (compact && !expanded) {
+    val row: @Composable () -> Unit = {
         val target = AttendanceController.netTargetSec(day)
         val range = when {
             mark != null -> mark.label
@@ -453,8 +462,8 @@ private fun DayCard(day: LocalDate, sum: com.attendance.tracker.DaySummary, even
                 Text("\u203A", Modifier.padding(start = 8.dp), color = c.textSecondary.copy(alpha = 0.5f), style = MaterialTheme.typography.titleLarge)
             }
         }
-        return
     }
+    val full: @Composable () -> Unit = {
     SoftCard(onClick = { expanded = !expanded }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -495,7 +504,7 @@ private fun DayCard(day: LocalDate, sum: com.attendance.tracker.DaySummary, even
             Spacer(Modifier.height(6.dp))
             Legend(Hue.Permission, "Permission ${fmtDuration(perm * 60L)} (counted as worked)")
         }
-        AnimatedVisibility(expanded && !day.isAfter(LocalDate.now()), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        AnimatedVisibility((compact || expanded) && !day.isAfter(LocalDate.now()), enter = Motion.open, exit = Motion.close) {
             Column(Modifier.padding(top = 16.dp)) {
                 if (hasPunch) {
                     HowCounted(com.attendance.tracker.core.DayBreakdown(
@@ -519,6 +528,12 @@ private fun DayCard(day: LocalDate, sum: com.attendance.tracker.DaySummary, even
             }
         }
     }
+    }
+    // A row in the list grows into the full card (and folds back) instead of being swapped in one frame.
+    if (compact) AnimatedContent(expanded, transitionSpec = {
+        (fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(100))) using SizeTransform(clip = false) { _, _ -> Motion.glide() }
+    }, label = "day") { open -> if (open) full() else row() }
+    else full()
 }
 
 @Composable

@@ -128,10 +128,14 @@ fun SettingsScreen() {
 
     // First run (no office yet) → guided wizard. Afterwards → simple summary.
     var wizardStep by rememberSaveable { mutableIntStateOf(if (settings.office == null) 0 else -1) }
-    var page by rememberSaveable { mutableStateOf(Page.SUMMARY) }
+    // Kept outside the screen: leaving the tab (or tapping Settings again) returns to the Settings home.
+    var page by UiChrome::settingsPage
     // Where Back goes: the category you opened a page from (or the Settings home).
     var cameFrom by rememberSaveable { mutableStateOf(Page.SUMMARY) }
-    fun go(target: Page) { cameFrom = if (target == Page.SUMMARY) Page.SUMMARY else page; page = target }
+    // The home list keeps its place when you come back; a page you open starts at its top.
+    val homeScroll = rememberTabScroll(2)
+    val pageScroll = remember { mutableMapOf<Page, androidx.compose.foundation.ScrollState>() }
+    fun go(target: Page) { pageScroll.remove(target); cameFrom = if (target == Page.SUMMARY) Page.SUMMARY else page; page = target }
     fun goBack() { page = cameFrom; cameFrom = Page.SUMMARY }
     var capture by remember { mutableStateOf<CaptureUi?>(null) }
 
@@ -151,8 +155,10 @@ fun SettingsScreen() {
     val inWizard = wizardStep >= 0
     val shown = if (inWizard) WIZARD[wizardStep] else page
     val inner = inWizard || page != Page.SUMMARY
-    androidx.compose.runtime.DisposableEffect(inner) { UiChrome.swipeLocked = inner; onDispose { UiChrome.swipeLocked = false } }
-    BackHandler(enabled = (inWizard && wizardStep > 0) || (!inWizard && page != Page.SUMMARY)) {
+    // While being swiped in, the page is already built: it may only take over once it is the tab on screen.
+    val active = UiChrome.activeTab == 2
+    androidx.compose.runtime.DisposableEffect(inner, active) { UiChrome.lockSwipe(2, inner && active); onDispose { UiChrome.lockSwipe(2, false) } }
+    BackHandler(enabled = active && ((inWizard && wizardStep > 0) || (!inWizard && page != Page.SUMMARY))) {
         if (inWizard) { wizardStep-- } else { goBack() }
     }
 
@@ -191,15 +197,20 @@ fun SettingsScreen() {
 
     // Map pages are full screen: hide the bottom tabs and draw under the status bar.
     val fullScreen = shown == Page.OFFICE || shown == Page.GATES
-    LaunchedEffect(fullScreen) { UiChrome.fullScreen = fullScreen }
+    LaunchedEffect(fullScreen, active) { UiChrome.fullScreen = fullScreen && active }
     DisposableEffect(Unit) { onDispose { UiChrome.fullScreen = false } }
 
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = shown,
             transitionSpec = {
-                (fadeIn(tween(260)) + slideInHorizontally(tween(260)) { it / 10 }) togetherWith
-                    (fadeOut(tween(160)) + slideOutHorizontally(tween(160)) { -it / 10 })
+                // Deeper pages come from the right, going back returns from the left.
+                fun depth(x: Page) = if (inWizard) WIZARD.indexOf(x) else when {
+                    x == Page.SUMMARY -> 0; x.name.startsWith("CAT_") -> 1; else -> 2
+                }
+                val dir = if (depth(targetState) >= depth(initialState)) 1 else -1
+                (fadeIn(tween(240, delayMillis = 50, easing = Motion.ease)) + slideInHorizontally(tween(340, easing = Motion.ease)) { dir * it / 8 }) togetherWith
+                    (fadeOut(tween(110)) + slideOutHorizontally(tween(340, easing = Motion.ease)) { -dir * it / 12 })
             },
             label = "setupPage",
         ) { p ->
@@ -213,7 +224,7 @@ fun SettingsScreen() {
                 return@AnimatedContent
             }
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+                Modifier.fillMaxSize().verticalScroll(if (p == Page.SUMMARY) homeScroll else pageScroll.getOrPut(p) { androidx.compose.foundation.ScrollState(0) }).padding(horizontal = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Spacer(Modifier.height(16.dp))
@@ -698,14 +709,12 @@ internal fun <T> Choices(options: List<Pair<String, T>>, selected: T, onSelect: 
     val c = Soft.colors
     val dark = c.card.luminance() < 0.5f
     val tall = options.any { it.first.contains('\n') }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.cardMuted).padding(3.dp)) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.cardMuted).padding(3.dp)
+        .slidingThumb(options.size, options.indexOfFirst { it.second == selected }, 13.dp, if (dark) Color(0xFF636366) else Color.White)) {
         options.forEach { (label, value) ->
             val sel = value == selected
-            val thumb = animatedColor(if (sel) (if (dark) Color(0xFF636366) else Color.White) else Color.Transparent, "choiceBg")
             Box(
                 Modifier.weight(1f).height(if (tall) 60.dp else 42.dp)
-                    .then(if (sel) Modifier.shadow(2.dp, RoundedCornerShape(13.dp)) else Modifier)
-                    .clip(RoundedCornerShape(13.dp)).background(thumb)
                     .pressScale { onSelect(value) },
                 contentAlignment = Alignment.Center,
             ) {

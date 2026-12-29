@@ -225,7 +225,7 @@ private fun StepCard(
     done: Boolean, required: Boolean, highlight: Boolean, enabled: Boolean, onClick: () -> Unit,
 ) {
     val c = Soft.colors
-    val border = animatedColor(if (highlight) c.accent else Color.Transparent, "stepBorder")
+    val border = animatedColor(if (highlight) c.accent else c.accent.copy(alpha = 0f), "stepBorder")
     val bubbleBg = animatedColor(if (done) c.successSoft else c.accentSoft, "stepBubble")
     val bubbleFg = animatedColor(if (done) c.success else c.accent, "stepBubbleFg")
     SoftCard(

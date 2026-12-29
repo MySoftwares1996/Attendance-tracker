@@ -139,7 +139,7 @@ internal fun HoursStep(s: AppSettings) {
                 1 -> save { it.copy(workDays = MON_SAT) }
             }
         }
-        AnimatedVisibility(custom) {
+        AnimatedVisibility(custom, enter = Motion.open, exit = Motion.close) {
             Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 DayOfWeek.entries.forEach { d ->
                     DayDot(d.getDisplayName(java.time.format.TextStyle.NARROW, Locale.getDefault()), d in sc.workDays, Modifier.weight(1f)) {

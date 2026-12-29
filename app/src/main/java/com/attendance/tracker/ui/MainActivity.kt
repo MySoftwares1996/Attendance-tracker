@@ -1,5 +1,16 @@
 package com.attendance.tracker.ui
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Job
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.Color
@@ -31,6 +42,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -185,57 +197,83 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MainContent() {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    // A shared Google Maps location opens Setup.
-    LaunchedEffect(UiChrome.sharedLink) { if (UiChrome.sharedLink != null) tab = 2 }
-    LaunchedEffect(UiChrome.requestTab) { UiChrome.requestTab?.let { tab = it; UiChrome.requestTab = null } }
-    // Tabs in the order of the bottom bar, so swiping and sliding follow it.
+    // Tabs in the order of the bottom bar, so swiping follows it.
     val order = remember { listOf(0, 1, 3, 4, 2) }
-    fun go(delta: Int) {
-        val i = order.indexOf(tab)
-        order.getOrNull(i + delta)?.let { tab = it }
+    val pager = rememberPagerState { order.size }
+    val scope = rememberCoroutineScope()
+    var switching by remember { mutableStateOf<Job?>(null) }
+    /** The tab just tapped, highlighted at once while its page is being prepared. */
+    var pending by remember { mutableStateOf<Int?>(null) }
+    val shown = remember { Animatable(1f) }
+    val tab = pending ?: order[pager.currentPage]
+    LaunchedEffect(pager) { snapshotFlow { order[pager.settledPage] }.collect { UiChrome.activeTab = it } }
+
+    // The old page stays up while the new one is being built, then the new one fades and rises in: never a blank gap.
+    fun open(target: Int) {
+        if (target == tab) return
+        switching?.cancel()
+        pending = target
+        switching = scope.launch {
+            try {
+                if (target != 2) UiChrome.settingsPage = Page.SUMMARY
+                shown.snapTo(0f)
+                pager.scrollToPage(order.indexOf(target))
+                withFrameNanos { }
+                pending = null
+                shown.animateTo(1f, tween(280, easing = Motion.ease))
+            } finally {
+                // Interrupted by a finger on the page: never leave the screen blank. (A newer tap takes over by itself.)
+                if (switching === coroutineContext[Job]) { pending = null; withContext(NonCancellable) { shown.snapTo(1f) } }
+            }
+        }
     }
+    fun select(target: Int) {
+        if (target != tab) { open(target); return }
+        // Tapping the tab you are on: back to its first page and to the top.
+        if (target == 2) UiChrome.settingsPage = Page.SUMMARY
+        UiChrome.reselectTick++
+    }
+    // A shared Google Maps location opens Setup.
+    LaunchedEffect(UiChrome.sharedLink) { if (UiChrome.sharedLink != null) open(2) }
+    LaunchedEffect(UiChrome.requestTab) { UiChrome.requestTab?.let { open(it); UiChrome.requestTab = null } }
     // Back from any other tab goes to Today first (like WhatsApp), then leaves the app.
-    androidx.activity.compose.BackHandler(enabled = tab != 0 && !UiChrome.fullScreen) { tab = 0 }
-    Box(
-        Modifier.fillMaxSize().background(Soft.colors.background).pointerInput(UiChrome.fullScreen, UiChrome.swipeLocked, tab) {
-            if (UiChrome.fullScreen || UiChrome.swipeLocked) return@pointerInput
-            var total = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { total = 0f },
-                onDragEnd = { if (total <= -140f) go(1) else if (total >= 140f) go(-1) },
-                onDragCancel = { total = 0f },
-                onHorizontalDrag = { _, dx -> total += dx },
-            )
-        },
-    ) {
-        AnimatedContent(
-            targetState = tab,
-            transitionSpec = {
-                val dir = if (order.indexOf(targetState) >= order.indexOf(initialState)) 1 else -1
-                (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                    slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { dir * it / 6 }) togetherWith
-                    (fadeOut(tween(160)) + slideOutHorizontally(tween(260)) { -dir * it / 8 })
-            },
-            label = "tabs",
-            modifier = if (UiChrome.fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding(),
-        ) { t ->
-            when (t) {
-                0 -> DashboardScreen(onOpenSetup = { tab = 2 })
-                1 -> HistoryScreen()
-                3 -> InsightsScreen(onOpenSetup = { page -> if (page == "salary") tab = 4 else { UiChrome.setupPage = page; tab = 2 } })
-                4 -> if (AppLock.locked) androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 14.dp, vertical = 40.dp)) { LockedCard("Salary") } else SalaryScreen()
-                else -> SettingsScreen()
+    androidx.activity.compose.BackHandler(enabled = tab != 0 && !UiChrome.fullScreen) { open(0) }
+    Box(Modifier.fillMaxSize().background(Soft.colors.background)) {
+        HorizontalPager(
+            state = pager,
+            // The page follows the finger. Off while a screen holds unsaved work or an inner page.
+            userScrollEnabled = !UiChrome.fullScreen && !UiChrome.swipeLocked && pending == null,
+            key = { order[it] },
+            modifier = (if (UiChrome.fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding())
+                .graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 10.dp.toPx() },
+        ) { i ->
+            Box(Modifier.fillMaxSize()) {
+                when (order[i]) {
+                    0 -> DashboardScreen(onOpenSetup = { open(2) })
+                    1 -> HistoryScreen()
+                    3 -> InsightsScreen(onOpenSetup = { page -> if (page == "salary") open(4) else { UiChrome.setupPage = page; open(2) } })
+                    4 -> if (AppLock.locked) androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 14.dp, vertical = 40.dp)) { LockedCard("Salary") } else SalaryScreen()
+                    else -> SettingsScreen()
+                }
             }
         }
         if (!UiChrome.fullScreen) Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp)
                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Soft.colors.background.copy(alpha = 0.96f), Soft.colors.background)))
         )
-        UiChrome.undo?.let { u ->
-            LaunchedEffect(u.id) { kotlinx.coroutines.delay(6000); if (UiChrome.undo?.id == u.id) UiChrome.undo = null }
+        // "Saved · Undo" slides up and away; the last message stays readable while it leaves.
+        UiChrome.undo?.let { u -> LaunchedEffect(u.id) { kotlinx.coroutines.delay(6000); if (UiChrome.undo?.id == u.id) UiChrome.undo = null } }
+        var lastUndo by remember { mutableStateOf<UiChrome.UndoMsg?>(null) }
+        LaunchedEffect(UiChrome.undo) { UiChrome.undo?.let { lastUndo = it } }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = UiChrome.undo != null,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = fadeIn(tween(200)) + slideInVertically(Motion.glide()) { it / 2 },
+            exit = fadeOut(tween(160)) + androidx.compose.animation.slideOutVertically(Motion.glide()) { it / 2 },
+        ) {
+            val u = UiChrome.undo ?: lastUndo ?: return@AnimatedVisibility
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(start = 22.dp, end = 22.dp, bottom = 100.dp).fillMaxWidth()
+                Modifier.padding(start = 22.dp, end = 22.dp, bottom = 100.dp).fillMaxWidth()
                     .clip(RoundedCornerShape(22.dp)).background(Color(0xE61C1C1E)).padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -247,14 +285,14 @@ private fun MainContent() {
         androidx.compose.animation.AnimatedVisibility(
             visible = !UiChrome.fullScreen,
             modifier = Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn() + slideInVertically { it },
-            exit = fadeOut() + androidx.compose.animation.slideOutVertically { it },
+            enter = fadeIn(tween(220)) + slideInVertically(Motion.glide()) { it },
+            exit = fadeOut(tween(160)) + androidx.compose.animation.slideOutVertically(Motion.glide()) { it },
         ) {
             // The tab labels keep a fixed size however large the text setting is, so the bar never overflows.
             val dens = androidx.compose.ui.platform.LocalDensity.current
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(dens.density, dens.fontScale.coerceAtMost(1.15f)),
-            ) { SoftNavBar(tab, { tab = it }, Modifier) }
+            ) { SoftNavBar(tab, { select(it) }, Modifier) }
         }
     }
 }
@@ -265,7 +303,15 @@ object UiChrome {
     /** A "Saved · Undo" bar shown above the bottom tabs for a few seconds. */
     class UndoMsg(val text: String, val action: () -> Unit, val id: Long = System.nanoTime())
     /** True while a screen holds unsaved work or an inner page (salary editor, a settings page): swiping tabs would lose it. */
-    var swipeLocked by mutableStateOf(false)
+    val swipeLocked: Boolean get() = locks.isNotEmpty()
+    private val locks = androidx.compose.runtime.mutableStateMapOf<Int, Boolean>()
+    /** Each tab holds its own lock, so one screen leaving never releases another's. */
+    fun lockSwipe(tab: Int, on: Boolean) { if (on) locks[tab] = true else locks.remove(tab) }
+    /** The tab the pager has come to rest on. */
+    var activeTab by mutableIntStateOf(0)
+    /** Counts taps on the tab that is already open (glide back to the top). */
+    var reselectTick by mutableIntStateOf(0)
+    internal var settingsPage by mutableStateOf(Page.SUMMARY)
     var undo by mutableStateOf<UndoMsg?>(null)
     /** A day to open in History (tapped on Today's week strip). */
     var requestDay by mutableStateOf<java.time.LocalDate?>(null)
@@ -300,28 +346,34 @@ private fun SoftNavBar(selected: Int, onSelect: (Int) -> Unit, modifier: Modifie
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NavItem(rememberVectorPainter(Icons.Filled.Home), "Today", selected == 0, Modifier.weight(1f)) { onSelect(0) }
-            NavItem(rememberVectorPainter(Icons.Filled.DateRange), "History", selected == 1, Modifier.weight(1f)) { onSelect(1) }
-            NavItem(rememberVectorPainter(Icons.Filled.Star), "Insights", selected == 3, Modifier.weight(1f)) { onSelect(3) }
-            NavItem(androidx.compose.ui.res.painterResource(com.attendance.tracker.R.drawable.ic_rupee), "Salary", selected == 4, Modifier.weight(1f)) { onSelect(4) }
-            NavItem(rememberVectorPainter(Icons.Filled.Settings), "Settings", selected == 2, Modifier.weight(1f)) { onSelect(2) }
+            NavItem(rememberVectorPainter(Icons.Filled.Home), "Today", selected == 0, Modifier) { onSelect(0) }
+            NavItem(rememberVectorPainter(Icons.Filled.DateRange), "History", selected == 1, Modifier) { onSelect(1) }
+            NavItem(rememberVectorPainter(Icons.Filled.Star), "Insights", selected == 3, Modifier) { onSelect(3) }
+            NavItem(androidx.compose.ui.res.painterResource(com.attendance.tracker.R.drawable.ic_rupee), "Salary", selected == 4, Modifier) { onSelect(4) }
+            NavItem(rememberVectorPainter(Icons.Filled.Settings), "Settings", selected == 2, Modifier) { onSelect(2) }
         }
     }
 }
 
 @Composable
-private fun NavItem(icon: androidx.compose.ui.graphics.painter.Painter, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun RowScope.NavItem(icon: androidx.compose.ui.graphics.painter.Painter, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = Soft.colors
-    val bg = animatedColor(if (selected) c.accentSoft else Color.Transparent, "navBg")
-    val fg = animatedColor(if (selected) c.accent else c.textSecondary, "navFg")
-    val lift by androidx.compose.animation.core.animateFloatAsState(if (selected) 1.08f else 1f,
-        androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 380f), label = "navLift")
-    Box(modifier.fillMaxHeight().padding(vertical = 6.dp, horizontal = 2.dp).clip(RoundedCornerShape(27.dp)).background(bg).pressScale(onClick), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(icon, label, tint = fg, modifier = Modifier.size(24.dp).scale(lift))
-            Spacer(Modifier.height(2.dp))
-            Text(label, color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium)
+    val fg = animatedColor(if (selected) c.accent else c.textSecondary, "navFg", 220)
+    // Expanding pill: the chosen tab grows to make room for its name; the others shrink to icons. Everything moves on one spring.
+    val on = androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, Motion.glide(), label = "navOn")
+    val pill = c.accentSoft
+    Box(modifier.weight(1f + 1.1f * on.value).fillMaxHeight().padding(vertical = 8.dp, horizontal = 2.dp).clip(RoundedCornerShape(27.dp))
+        .drawBehind { drawRect(pill, alpha = on.value.coerceIn(0f, 1f)) }.pressScale(onClick),
+        contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Icon(icon, label, tint = fg, modifier = Modifier.size(24.dp))
+            // The name unrolls beside the icon, so the icon slides over instead of jumping.
+            androidx.compose.animation.AnimatedVisibility(selected,
+                enter = androidx.compose.animation.expandHorizontally(Motion.glide(), expandFrom = Alignment.Start) + fadeIn(tween(200, delayMillis = 70)),
+                exit = androidx.compose.animation.shrinkHorizontally(Motion.glide(), shrinkTowards = Alignment.Start) + fadeOut(tween(90))) {
+                Text(label, Modifier.padding(start = 6.dp), color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            }
         }
     }
 }

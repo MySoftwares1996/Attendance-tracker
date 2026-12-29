@@ -29,7 +29,11 @@ data class HealthReport(val score: Int, val checks: List<Check>) {
 /** Checks everything automatic punching depends on, and scores it out of 100. */
 object HealthCheck {
 
-    suspend fun run(ctx: Context): HealthReport {
+    /** Runs away from the screen's thread: it reads the database and package details. */
+    suspend fun run(ctx: Context): HealthReport =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { check(ctx) }
+
+    private suspend fun check(ctx: Context): HealthReport {
         val p = PermissionsManager.status(ctx)
         val s = AttendanceController.settings
         val office = s.settings.value.office

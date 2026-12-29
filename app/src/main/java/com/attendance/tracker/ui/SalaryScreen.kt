@@ -90,7 +90,7 @@ fun SalaryScreen() {
     var month by remember { mutableStateOf(YearMonth.now()) }
     var rules by remember(month) { mutableStateOf(AttendanceController.settings.salaryRulesFor(month)) }
     var tick by remember { mutableIntStateOf(0) }
-    val report = rememberInBackground(month, tick) { MonthReports.build(month) }
+    val report = rememberCachedInBackground("report-$month", month, tick) { MonthReports.build(month) }
     val slip = remember(report, rules) { if (rules.monthlyGross > 0) report?.payslip() else null }
     // Editing works on a copy (the draft); the saved rules change only on Save.
     var editing by remember { mutableStateOf(rules.monthlyGross <= 0) }
@@ -106,8 +106,8 @@ fun SalaryScreen() {
         rules = draft; tick++; editing = false
         android.widget.Toast.makeText(ctx, "Saved \u00b7 applies from ${month.format(monthFmt)} onward", android.widget.Toast.LENGTH_LONG).show()
     }
-    androidx.compose.runtime.DisposableEffect(editing) { UiChrome.swipeLocked = editing; onDispose { UiChrome.swipeLocked = false } }
-    androidx.activity.compose.BackHandler(enabled = editing) { if (dirty) confirmDiscard = true else editing = false }
+    androidx.compose.runtime.DisposableEffect(editing, UiChrome.activeTab) { UiChrome.lockSwipe(4, editing && UiChrome.activeTab == 4); onDispose { UiChrome.lockSwipe(4, false) } }
+    androidx.activity.compose.BackHandler(enabled = editing && UiChrome.activeTab == 4) { if (dirty) confirmDiscard = true else editing = false }
     if (confirmDiscard) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmDiscard = false },
         title = { Text("Discard your changes?") },
@@ -126,7 +126,7 @@ fun SalaryScreen() {
     var extraAbsent by remember { mutableIntStateOf(0) }
     var showCredited by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberTabScroll(4)).padding(horizontal = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Title, with the two occasional actions as small icons

@@ -34,13 +34,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.sp
 
 /** White summary card: small label, big figure, one line, then up to three divided stats. */
 @Composable
 internal fun SummaryCard(label: String, value: String, sub: String, stats: List<Pair<String, String>>, onClick: (() -> Unit)? = null) {
     val c = Soft.colors
-    SoftCard(Modifier.then(if (onClick != null) Modifier.rowPress(onClick) else Modifier)) {
+    SoftCard(onClick = onClick) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         CountUpText(value, MaterialTheme.typography.displaySmall, c.textPrimary)
         Text(sub, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -98,9 +100,18 @@ internal fun CountUpText(text: String, style: TextStyle, color: Color, modifier:
     val m = remember(text) { Regex("""\d[\d,]*""").find(text) }
     val target = m?.value?.replace(",", "")?.toLongOrNull()
     if (m == null || target == null || target > 100_000_000L) { Text(text, modifier, style = style, color = color, maxLines = 1); return }
-    val anim = remember { Animatable(0f) }
-    LaunchedEffect(target) { anim.animateTo(target.toFloat(), tween(650)) }
-    val shown = anim.value.toLong().coerceIn(0L, maxOf(target, 0L))
+    // Rolls from the figure shown before to the new one; coming back to the tab does not replay it.
+    var last by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var from by remember { androidx.compose.runtime.mutableLongStateOf(last) }
+    val anim = remember { Animatable(if (last == target) 1f else 0f) }
+    LaunchedEffect(target) {
+        if (last == target && anim.value == 1f) return@LaunchedEffect
+        from = last; last = target
+        anim.snapTo(0f)
+        anim.animateTo(1f, tween(600, easing = Motion.ease))
+    }
+    val f = anim.value.toDouble()
+    val shown = if (f >= 1.0) target else (from + (target - from) * f).toLong()
     val grouped = if (m.value.contains(',')) "%,d".format(shown) else shown.toString()
     Text(text.substring(0, m.range.first) + grouped + text.substring(m.range.last + 1), modifier, style = style, color = color, maxLines = 1)
 }
@@ -109,8 +120,8 @@ internal fun CountUpText(text: String, style: TextStyle, color: Color, modifier:
 @Composable
 internal fun Skeleton(modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 16.dp, radius: androidx.compose.ui.unit.Dp = 8.dp) {
     val t = rememberInfiniteTransition(label = "skeleton")
-    val a by t.animateFloat(0.45f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "skeletonAlpha")
-    Box(modifier.height(height).alpha(a).clip(RoundedCornerShape(radius)).background(Soft.colors.cardMuted))
+    val a = t.animateFloat(0.45f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "skeletonAlpha")
+    Box(modifier.height(height).graphicsLayer { alpha = a.value }.clip(RoundedCornerShape(radius)).background(Soft.colors.cardMuted))
 }
 
 /** What the Insights and Salary screens show while their numbers are being worked out. */
