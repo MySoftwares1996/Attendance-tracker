@@ -5,7 +5,7 @@ os.makedirs("shots", exist_ok=True)
 bad = []
 
 def adb(*a, inp=None, check=False):
-    return subprocess.run(["adb", *a], input=inp, capture_output=True, text=True, check=check).stdout
+    return subprocess.run(["adb", *a], input=inp, capture_output=True, text=True, errors="replace", check=check).stdout
 
 def nodes():
     for _ in range(6):
@@ -68,6 +68,23 @@ for _ in range(3):   # permission page, if anything is still pending
     time.sleep(2)
 w, h = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
 shot("01-today"); expect("NET", "Today opens")
+# The greeting changes with the time of day; it marks the very top of Today.
+TOP = next((t for t in texts() if t == "Hello" or t.startswith("Good ")), None)
+if not TOP: bad.append(f"no greeting at the top of Today: {texts()[:12]}"); TOP = "Hello"
+jobs = adb("shell", "dumpsys", "jobscheduler", PKG)
+heads = [l.strip() for l in jobs.splitlines() if "JOB #" in l and PKG in l]
+print("background jobs:"); print("\n".join("  " + l[:200] for l in heads[:8]))
+work = [l for l in heads if "androidx.work" in l]
+if not work: bad.append("no background (WorkManager) job is scheduled")
+for l in work:   # run each one now instead of waiting 15 minutes
+    m = re.search(r"JOB #(?:@?[\w.]+[:@/])*u\d+a\d+/(\d+)", l)
+    if not m: continue
+    for ns in (["-n", "androidx.work.systemjobscheduler"], []):
+        print("  run:", adb("shell", "cmd", "jobscheduler", "run", "-f", *ns, PKG, m.group(1)).strip()[:160])
+time.sleep(4)
+done = [l for l in adb("logcat", "-d").splitlines() if "WM-WorkerWrapper" in l]
+print("\n".join("  " + l[:220] for l in done[-6:]))
+if not any("SUCCESS" in l for l in done): bad.append("no background job finished successfully")
 adb("shell", "dumpsys", "gfxinfo", PKG, "reset")
 
 tap("History", last=True); time.sleep(2); shot("02-history"); expect("Calendar", "tap History")
@@ -82,10 +99,10 @@ swipe(w*.85, h*.45, w*.15, h*.45); expect("Calendar", "swipe Today to History");
 swipe(w*.60, h*.45, w*.45, h*.45, 700); expect("Calendar", "a small drag springs back to History")
 swipe(w*.15, h*.45, w*.85, h*.45); expect("NET", "swipe back to Today")
 
-expect("Hello", "Today starts at the top")
-swipe(w*.5, h*.7, w*.5, h*.25); swipe(w*.5, h*.7, w*.5, h*.25); absent("Hello", "Today scrolled down"); shot("06b-scrolled")
-tap("History", last=True); time.sleep(2); tap("Today", last=True); time.sleep(2); absent("Hello", "Today keeps its place after a visit to History")
-tap("Today", last=True); time.sleep(2); expect("Hello", "tapping Today again returns to the top")
+expect(TOP, "Today starts at the top")
+swipe(w*.5, h*.7, w*.5, h*.25); swipe(w*.5, h*.7, w*.5, h*.25); absent(TOP, "Today scrolled down"); shot("06b-scrolled")
+tap("History", last=True); time.sleep(2); tap("Today", last=True); time.sleep(2); absent(TOP, "Today keeps its place after a visit to History")
+tap("Today", last=True); time.sleep(2); expect(TOP, "tapping Today again returns to the top")
 
 tap("Settings", last=True); time.sleep(3); shot("07-settings")
 home = texts(); rows = [t for t in home if t not in ("Settings", "Today", "History", "Insights", "Salary")]
