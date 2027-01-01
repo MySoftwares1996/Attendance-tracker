@@ -90,7 +90,7 @@ fun SalaryScreen() {
     var month by remember { mutableStateOf(YearMonth.now()) }
     var rules by remember(month) { mutableStateOf(AttendanceController.settings.salaryRulesFor(month)) }
     var tick by remember { mutableIntStateOf(0) }
-    val report = rememberInBackground(month, tick) { MonthReports.build(month) }
+    val report = rememberCachedInBackground("report-$month", month, tick) { MonthReports.build(month) }
     val slip = remember(report, rules) { if (rules.monthlyGross > 0) report?.payslip() else null }
     // Editing works on a copy (the draft); the saved rules change only on Save.
     var editing by remember { mutableStateOf(rules.monthlyGross <= 0) }
@@ -106,7 +106,8 @@ fun SalaryScreen() {
         rules = draft; tick++; editing = false
         android.widget.Toast.makeText(ctx, "Saved \u00b7 applies from ${month.format(monthFmt)} onward", android.widget.Toast.LENGTH_LONG).show()
     }
-    androidx.activity.compose.BackHandler(enabled = editing) { if (dirty) confirmDiscard = true else editing = false }
+    androidx.compose.runtime.DisposableEffect(editing, UiChrome.activeTab) { UiChrome.lockSwipe(4, editing && UiChrome.activeTab == 4); onDispose { UiChrome.lockSwipe(4, false) } }
+    androidx.activity.compose.BackHandler(enabled = editing && UiChrome.activeTab == 4) { if (dirty) confirmDiscard = true else editing = false }
     if (confirmDiscard) androidx.compose.material3.AlertDialog(
         onDismissRequest = { confirmDiscard = false },
         title = { Text("Discard your changes?") },
@@ -125,7 +126,7 @@ fun SalaryScreen() {
     var extraAbsent by remember { mutableIntStateOf(0) }
     var showCredited by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberTabScroll(4)).padding(horizontal = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Title, with the two occasional actions as small icons
@@ -144,23 +145,10 @@ fun SalaryScreen() {
             }
         }
 
-        // Month switcher
-        Row(
-            Modifier.fillMaxWidth().clip(Soft.pillShape).background(c.card).padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("\u2039", Modifier.clip(CircleShape).pressScale { month = month.minusMonths(1) }.padding(horizontal = 22.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.headlineMedium, color = c.accent)
-            Text(month.format(monthFmt), Modifier.weight(1f), textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-            val canNext = month < YearMonth.now()
-            Text("\u203A", Modifier.clip(CircleShape).then(if (canNext) Modifier.pressScale { month = month.plusMonths(1) } else Modifier)
-                .padding(horizontal = 22.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.headlineMedium, color = if (canNext) c.accent else c.hairline)
-        }
+        MonthNav(month.format(monthFmt), month < YearMonth.now(), { month = month.minusMonths(1) }, { month = month.plusMonths(1) })
 
         if (rules.monthlyGross > 0 && report == null) {
-            SkeletonCards(listOf(150, 110, 200))
+            SkeletonCards(3)
         } else if (slip != null && report != null) {
             TakeHomeHero(slip, month, report)
 
@@ -171,43 +159,47 @@ fun SalaryScreen() {
                     com.attendance.tracker.core.PayCalculator.dayDivisor(rules, report.workingDays, daysInMonth).coerceAtLeast(1)
                 val netWith = com.attendance.tracker.core.PayCalculator.payslip(rules, report.workingDays, report.overtimeSec,
                     report.absentDays + extraAbsent, report.halfDays, daysInMonth, com.attendance.tracker.core.TaxTables.financialYearOf(month)).net
+                SettingsSection("What if I'm absent\u2026")
                 SoftCard {
-                    Text("What if I'm absent\u2026", style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
-                    Spacer(Modifier.height(8.dp))
                     Segmented(listOf("0 days" to 0, "1 day" to 1, "2 days" to 2, "3 days" to 3), extraAbsent) { extraAbsent = it }
-                    Spacer(Modifier.height(10.dp))
-                    Text(rs(netWith), style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
-                    Text("Each absent day costs ${rs(perDay)}", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        CountUpText(rs(netWith), MaterialTheme.typography.headlineMedium, c.textPrimary, Modifier.weight(1f))
+                        Text("each day costs ${rs(perDay)}", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    }
                 }
             }
 
             // Where it goes: one bar for the deductions, the biggest lines under it
             val ded = slip.deductions.filter { it.amount > 0 }
-            val palette = listOf(Color(0xFF5B6BFF), Color(0xFF9BA6FF), Color(0xFFF59F00), Color(0xFFE0455E), Color(0xFF12A87A), Color(0xFF8E63E0), Color(0xFF0E8C8C))
-            SoftCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Where it goes", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                    Text(rs(slip.totalDeductions), style = MaterialTheme.typography.titleMedium, color = c.danger)
-                }
+            val palette = listOf(Color(0xFF5B6BFF), Color(0xFF9BA6FF), Color(0xFFF59F00), Color(0xFFE0455E), Color(0xFF12A87A), Hue.Leave, Hue.Permission)
+            Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { SettingsSection("Where it goes") }
+                Text(rs(slip.totalDeductions), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge, color = c.danger)
+            }
+            SoftCard(padding = 4.dp) {
                 if (ded.isEmpty()) {
-                    Text("No deductions this month", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                    Text("No deductions this month", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
                 } else {
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp))) {
+                    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp).height(12.dp).clip(RoundedCornerShape(6.dp))) {
                         ded.forEachIndexed { i, l -> Box(Modifier.weight(l.amount.toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(palette[i % palette.size])) }
                     }
-                    Spacer(Modifier.height(8.dp))
                     ded.take(5).forEachIndexed { i, l ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(9.dp).clip(CircleShape).background(palette[i % palette.size]))
-                            Spacer(Modifier.width(8.dp))
-                            Text(l.label.substringBefore(" ("), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary, maxLines = 1)
-                            Text(rs(l.amount), style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
+                        if (i > 0) RowLine()
+                        Row(Modifier.fillMaxWidth().rowPress { startEdit(lineKey(l.label) ?: "otherDed") }.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(palette[i % palette.size]))
+                            Spacer(Modifier.width(12.dp))
+                            Text(l.label.substringBefore(" ("), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = c.textPrimary, maxLines = 1)
+                            Text(rs(l.amount), style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
+                            Text("\u203A", Modifier.padding(start = 8.dp), color = c.textSecondary.copy(alpha = 0.5f), style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
-                MiniAction(if (showBreakdown) "Hide every line \u25B4" else "See every line \u25BE") { showBreakdown = !showBreakdown }
+                RowLine()
+                Row(Modifier.fillMaxWidth().rowPress { showBreakdown = !showBreakdown }.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("See every line", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.accent)
+                    Text(if (showBreakdown) "\u25B4" else "\u25BE", color = c.textSecondary.copy(alpha = 0.6f))
+                }
             }
             if (showBreakdown) {
                 Text("Tap a line to enter or change what it needs", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.accent)
@@ -220,33 +212,23 @@ fun SalaryScreen() {
             if (showCredited) CreditedCard(month, slip.net, slip,
                 com.attendance.tracker.core.PayCalculator.lopBase(rules) /
                     com.attendance.tracker.core.PayCalculator.dayDivisor(rules, report.workingDays, month.lengthOfMonth()).coerceAtLeast(1))
-            else SoftCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val got = AttendanceController.settings.creditedPay[month.toString()]
-                    Column(Modifier.weight(1f)) {
-                        Text("Got paid?", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                        Text(if (got != null) "Credited ${rs(got)}" else "Enter the amount to check the estimate", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-                    }
-                    ActionChip(if (got != null) "Change" else "Enter") { showCredited = true }
+            val got = AttendanceController.settings.creditedPay[month.toString()]
+            Panel {
+                if (!showCredited) {
+                    ValueRow("\uD83D\uDCB5", c.success, "Got paid?", if (got != null) "Credited ${rs(got)}" else "Check the estimate against your bank credit",
+                        if (got != null) "Change \u203A" else "Enter \u203A") { showCredited = true }
+                    RowLine()
                 }
+                ValueRow("\uD83D\uDDC2", c.accent, "Claims and year summary", "Reimbursements, tax and totals", if (showMore) "\u25B4" else "\u203A") { showMore = !showMore }
             }
 
-            // Occasional extras, out of the way
-            SoftCard {
-                Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale { showMore = !showMore }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Claims and year summary", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
-                    }
-                    Text(if (showMore) "\u25B4" else "\u25BE", color = c.accent, style = MaterialTheme.typography.titleMedium)
-                }
-            }
             if (showMore) {
                 ClaimsCard(report, rules)
                 YearSummaryCard(month.year, rules)
             }
         } else {
             SoftCard {
-                CardHeader(painterResource(R.drawable.ic_rupee), "Set up your salary", "Takes a minute \u00b7 stays on this phone", c.success, c.successSoft)
+                CardTitle("Set up your salary", "Takes a minute \u00b7 stays on this phone")
                 Spacer(Modifier.height(8.dp))
                 Text("Enter your monthly salary and the deductions on your payslip. The app then works out your take-home from your real attendance.",
                     style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
@@ -312,11 +294,10 @@ private fun SalaryEditorPage(
 
 @Composable
 private fun TakeHomeHero(p: Payslip, month: YearMonth, report: MonthReport) {
-    PageHero(
+    SummaryCard(
         "TAKE-HOME THIS MONTH", rs(p.net),
         "Paid in ${month.plusMonths(1).month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())} \u00b7 estimate",
         listOf("Present" to "${report.presentDays}", "Absent" to "${report.absentDays}", "Leave" to "${report.leaveDays}"),
-        from = Color(0xFF34D3A0), to = Color(0xFF12A97A),
     )
 }
 
@@ -350,7 +331,7 @@ private fun BreakdownCard(title: String, lines: List<PayLine>, color: Color, sig
 private fun AttendanceBasis(r: MonthReport) {
     val c = Soft.colors
     SoftCard {
-        CardHeader(painterResource(R.drawable.ic_clock), "Based on your attendance", r.month.format(monthFmt))
+        CardTitle("Based on your attendance", r.month.format(monthFmt))
         Spacer(Modifier.height(8.dp))
         InfoLine("Working days (excl. holidays)", "${r.workingDays}")
         InfoLine("Days present", "${r.presentDays}")
@@ -358,7 +339,7 @@ private fun AttendanceBasis(r: MonthReport) {
         InfoLine("Half days", "${r.halfDays}")
         InfoLine("Leave days (paid)", "${r.leaveDays}")
         InfoLine("Holidays (paid)", "${r.holidayDays}")
-        InfoLine("Overtime", fmtDuration(r.overtimeSec), c.violet)
+        InfoLine("Overtime", fmtDuration(r.overtimeSec), Hue.Duty)
     }
 }
 
@@ -369,18 +350,19 @@ private fun AttendanceBasis(r: MonthReport) {
 private fun LineItem(open: Boolean, onToggle: () -> Unit, title: String, amount: String, hint: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = Soft.colors
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().clip(Soft.tileShape).pressScale(onToggle).padding(vertical = 12.dp, horizontal = 4.dp),
+        Box(Modifier.padding(start = 12.dp).fillMaxWidth().height(0.5.dp).background(c.hairline))
+        Row(Modifier.fillMaxWidth().rowPress(onToggle).padding(vertical = 12.dp, horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
                 if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
-            Text(amount, style = MaterialTheme.typography.bodyLarge, color = c.textPrimary)
+            Text(amount, style = MaterialTheme.typography.bodyLarge, color = if (open) c.accent else c.textSecondary)
             Spacer(Modifier.width(8.dp))
-            Text(if (open) "\u25B4" else "\u25BE", color = c.accent)
+            Text(if (open) "\u25B4" else "\u203A", color = c.textSecondary.copy(alpha = 0.55f), style = MaterialTheme.typography.titleMedium)
         }
-        if (open) Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
+        if (open) Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 12.dp).clip(RoundedCornerShape(18.dp)).background(c.cardMuted).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
 }
 
@@ -425,10 +407,9 @@ private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, s
     }
     fun vis(k: String) = inUse(k) || open == k
     fun amt(vararg prefixes: String): Double = slip?.let { p -> (p.earnings + p.deductions).filter { l -> prefixes.any { l.label.startsWith(it) } }.sumOf { it.amount } } ?: 0.0
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SoftCard {
-            CardHeader(painterResource(R.drawable.ic_rupee), "Earnings", "Tap a line to fill it in", c.success, c.successSoft)
-            Spacer(Modifier.height(4.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsSection("Earnings")
+        SoftCard(padding = 4.dp) {
             LineItem(open == "salary", toggle("salary"), if (r.employerPfInSalary) "CTC (monthly)" else "Gross salary", rs(r.monthlyGross)) {
                 MoneyField(if (r.employerPfInSalary) "Monthly CTC (salary before all deductions)" else "Monthly gross salary", r.monthlyGross) { save(r.copy(monthlyGross = it)) }
                 if (r.employerPfInSalary) Text("Employer PF, employee PF, PT and insurance are all taken from this CTC.",
@@ -448,9 +429,8 @@ private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, s
             AddLines(listOf("overtime" to "Overtime", "otherEarn" to "Other earnings").filter { !vis(it.first) }) { open = it }
         }
 
-        SoftCard {
-            CardHeader(painterResource(R.drawable.ic_shield), "Deductions", "Tap a line to fill it in", c.danger, c.dangerSoft)
-            Spacer(Modifier.height(4.dp))
+        SettingsSection("Deductions")
+        SoftCard(padding = 4.dp) {
             if (vis("pf")) LineItem(open == "pf", toggle("pf"), "Provident Fund (PF)", if (r.pfEnabled) rs(amt("Provident")) else "Off",
                 hint = if (r.pfEnabled) "Employee share" + if (r.employerPfInSalary) " \u00b7 employer share ${rs(amt("Employer PF"))} also from CTC" else "" else null) {
                 SoftSwitchRow("Provident Fund (PF)", "Employee share, % of basic", r.pfEnabled) { save(r.copy(pfEnabled = it)) }
@@ -461,15 +441,8 @@ private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, s
                     }
                     Text("PF calculated on basic up to", style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
                     val capSel = if (!r.pfCapOn) 0.0 else r.pfCapBasic
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0.0 to "No limit", 15_000.0 to "\u20B9 15,000", 25_000.0 to "\u20B9 25,000").forEach { (v, label) ->
-                            val sel = capSel == v
-                            Box(Modifier.weight(1f).height(46.dp).clip(Soft.tileShape).background(if (sel) c.accent else c.cardMuted)
-                                .pressScale { save(if (v == 0.0) r.copy(pfCapOn = false) else r.copy(pfCapOn = true, pfCapBasic = v)) },
-                                contentAlignment = Alignment.Center) {
-                                Text(label, color = if (sel) c.onAccent else c.textPrimary, style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
+                    Segmented(listOf("No limit" to 0.0, "\u20B9 15,000" to 15_000.0, "\u20B9 25,000" to 25_000.0), capSel) { v ->
+                        save(if (v == 0.0) r.copy(pfCapOn = false) else r.copy(pfCapOn = true, pfCapBasic = v))
                     }
                     Text(if (r.pfCapOn) "Max PF %s / month (%.0f%% of \u20B9 %,.0f)".format(rs(r.pfCapBasic * r.pfPercent / 100), r.pfPercent, r.pfCapBasic)
                         else "PF on your full basic, no ceiling", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -499,16 +472,8 @@ private fun SalaryEditor(r: SalaryRules, slip: Payslip?, initialOpen: String?, s
                 SoftSwitchRow("Absent days", "Working day with no punches and no leave mark", r.deductAbsent) { save(r.copy(deductAbsent = it)) }
                 SoftSwitchRow("Half days", "Half a day's pay", r.deductHalfDay) { save(r.copy(deductHalfDay = it)) }
                 Text("One day's pay =", style = MaterialTheme.typography.titleSmall, color = c.textSecondary)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("working" to "\u00f7 working\ndays", "30" to "\u00f7 30", "calendar" to "\u00f7 days in\nmonth", "26" to "\u00f7 26").forEach { (v, label) ->
-                        val sel = r.dayBasis == v
-                        Box(Modifier.weight(1f).height(52.dp).clip(Soft.tileShape).background(if (sel) c.accent else c.cardMuted).pressScale { save(r.copy(dayBasis = v)) },
-                            contentAlignment = Alignment.Center) {
-                            Text(label, color = if (sel) c.onAccent else c.textPrimary, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
-                        }
-                    }
-                }
-                Text("Pick the one your payslip uses. Many companies use \u00f7 30. Leave, sick leave, WFH and holidays are paid.",
+                Segmented(listOf("Working" to "working", "\u00f7 30" to "30", "Calendar" to "calendar", "\u00f7 26" to "26"), r.dayBasis) { save(r.copy(dayBasis = it)) }
+                Text("Working = \u00f7 working days, Calendar = \u00f7 days in the month. Pick the one your payslip uses. Many companies use \u00f7 30. Leave, sick leave, WFH and holidays are paid.",
                     style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
             if (vis("loan")) LineItem(open == "loan", toggle("loan"), "Loan / salary advance", rs(r.loanEmi), hint = "Per month") {
@@ -542,10 +507,10 @@ private fun NumberField(label: String, value: Double, unit: String, prefix: Bool
         prefix = if (prefix) unitText else null,
         suffix = if (!prefix) unitText else null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = c.accent, unfocusedBorderColor = Color.Transparent,
-            focusedContainerColor = c.card, unfocusedContainerColor = c.cardMuted, cursorColor = c.accent,
+            focusedContainerColor = c.card, unfocusedContainerColor = c.card, cursorColor = c.accent,
         ),
         modifier = Modifier.fillMaxWidth(),
     )
@@ -577,7 +542,7 @@ private fun CustomItems(title: String, items: List<Pair<String, Double>>, onChan
         Text("Add", Modifier.clip(Soft.pillShape).background(c.accent).pressScale {
             val a = amount.toDoubleOrNull()
             if (name.isNotBlank() && a != null && a > 0) { onChange(items + (name.trim() to a)); name = ""; amount = "" }
-        }.padding(horizontal = 14.dp, vertical = 12.dp), color = c.onAccent, style = MaterialTheme.typography.labelLarge)
+        }.padding(horizontal = 14.dp, vertical = 12.dp), color = Color.White, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -630,7 +595,7 @@ private fun CreditedCard(month: YearMonth, estimate: Double, slip: com.attendanc
     val key = month.toString()
     var text by remember(key) { mutableStateOf(AttendanceController.settings.creditedPay[key]?.let { "%.0f".format(it) } ?: "") }
     SoftCard {
-        CardHeader(painterResource(R.drawable.ic_rupee), "Actually credited", "From your bank / payslip for ${month.format(monthFmt)}", c.accent, c.accentSoft)
+        CardTitle("Actually credited", "From your bank / payslip for ${month.format(monthFmt)}")
         Spacer(Modifier.height(10.dp))
         SoftField("Amount credited (\u20B9)", text, keyboard = androidx.compose.ui.text.input.KeyboardType.Number) { v ->
             text = v.filter { it.isDigit() || it == '.' }
@@ -669,7 +634,7 @@ private fun ClaimsCard(report: MonthReport, rules: SalaryRules) {
     val otAmt = ot.sumOf { it.second / 3600.0 * rules.overtimeRatePerHour }
     val trKm = travel.sumOf { it.third }
     SoftCard {
-        CardHeader(painterResource(R.drawable.ic_clock), "Claims", report.month.format(monthFmt), c.violet, c.violetSoft)
+        CardTitle("Claims", report.month.format(monthFmt))
         Spacer(Modifier.height(8.dp))
         if (ot.isNotEmpty()) InfoLine("Overtime ${ot.size} day${if (ot.size == 1) "" else "s"} \u00b7 ${fmtDuration(ot.sumOf { it.second })}",
             if (rules.overtimeRatePerHour > 0) rs(otAmt) else "set OT rate")

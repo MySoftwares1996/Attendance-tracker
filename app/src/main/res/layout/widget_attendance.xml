@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+<LinearLayout
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="12dp">
+    android:padding="14dp">
 
     <!-- Progress ring with the % of today's net target -->
     <FrameLayout
@@ -66,7 +69,7 @@
                 android:maxLines="1"
                 android:text=""
                 android:textColor="@color/widget_text2"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <TextView
@@ -115,3 +118,4 @@
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>
+</FrameLayout>

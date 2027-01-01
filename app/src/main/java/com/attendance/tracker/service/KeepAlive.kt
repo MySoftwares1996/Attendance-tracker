@@ -50,8 +50,7 @@ class KeepAliveReceiver : BroadcastReceiver() {
         val now = System.currentTimeMillis()
         if (!AttendanceController.highAccuracyWanted(now) || PermissionsManager.trackingBlockers(ctx).isNotEmpty()) return
         if (!TrackingService.running) runCatching { TrackingService.start(ctx) }
-        runCatching { AttendanceController.recordHeartbeat(now, resumed = false) }
-            .onFailure { com.attendance.tracker.CrashLog.recordCaught(ctx, "wake-up", it) }
+        AttendanceController.recordHeartbeat(now, resumed = false)
         // One fresh reading (up to 25 s) so detection never goes stale while the phone sleeps.
         val done = goAsync()
         val cts = CancellationTokenSource()

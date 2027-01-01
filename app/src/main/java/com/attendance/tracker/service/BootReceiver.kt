@@ -20,7 +20,7 @@ class BootReceiver : BroadcastReceiver() {
         WatchdogWorker.schedule(context)
         if (AttendanceController.settings.trackingEnabled && AttendanceController.hasFineLocation(context)) {
             GeofenceManager.register(context)
-            runCatching { TrackingService.start(context) }
+            com.attendance.tracker.runLogged("TrackingService.start") { TrackingService.start(context) }
             KeepAlive.schedule(context)
         }
         if (action == Intent.ACTION_MY_PACKAGE_REPLACED) PostUpdateCheck.run(context)

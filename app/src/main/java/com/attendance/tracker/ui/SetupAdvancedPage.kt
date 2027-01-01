@@ -1,5 +1,7 @@
 package com.attendance.tracker.ui
 
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.wrapContentHeight
 import android.app.TimePickerDialog
 import android.content.Context
 import android.widget.Toast
@@ -110,8 +112,8 @@ internal fun AdvancedStep(s: AppSettings) {
         TimePickerDialog(ctx, { _, h, m -> onPicked(h * 60 + m) }, initial / 60, initial % 60, false).show()
 
     StepTitle("Advanced", "You normally don't need to change these.")
+    SettingsSection("Reminders & automation")
     SoftCard {
-        CardHeader(rememberVectorPainter(Icons.Filled.Notifications), "Reminders & automation")
         Spacer(Modifier.height(6.dp))
         val st = AttendanceController.settings
         var a1 by remember { mutableStateOf(st.autoLunch) }
@@ -127,8 +129,8 @@ internal fun AdvancedStep(s: AppSettings) {
         SoftSwitchRow("Alarm if I leave early", null, early) { early = it; st.earlyLeaveAlarm = it }
         SoftSwitchRow("End-of-day summary", null, a6) { a6 = it; st.autoSummary = it }
     }
+    SettingsSection("Live Updates")
     SoftCard {
-        CardHeader(rememberVectorPainter(Icons.Filled.Notifications), "Live Updates")
         Spacer(Modifier.height(6.dp))
         var live by remember { mutableStateOf(AttendanceController.settings.liveUpdates) }
         val allowed = remember { com.attendance.tracker.service.LiveNotification.liveUpdatesAllowed(ctx) }
@@ -153,8 +155,10 @@ internal fun AdvancedStep(s: AppSettings) {
             runCatching { ctx.startActivity(com.attendance.tracker.permissions.PermissionsManager.notificationSettingsIntent(ctx).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
         })
     }
+    SettingsSection("Reminder times")
     SoftCard {
-        CardHeader(rememberVectorPainter(Icons.Filled.Notifications), "Reminder times", "Switch each reminder on or off on the Settings page")
+        Text("Switch each reminder on or off on the Settings page", style = MaterialTheme.typography.bodySmall, color = Soft.colors.textSecondary)
+        Spacer(Modifier.height(8.dp))
         Spacer(Modifier.height(6.dp))
         val st2 = AttendanceController.settings
         var tMorning by remember { mutableStateOf(st2.morningCheckFromMin) }
@@ -191,8 +195,10 @@ private fun MoreOptionsCard() {
         if (cal) com.attendance.tracker.service.CalendarSync.syncSoon(ctx)
         else Toast.makeText(ctx, "Calendar permission is needed for this", Toast.LENGTH_SHORT).show()
     }
+    SettingsSection("Other work locations")
     SoftCard {
-        CardHeader(rememberVectorPainter(Icons.Filled.LocationOn), "Other work locations", "Client sites or a second office: time there counts as On duty")
+        Text("Client sites or a second office: time there counts as On duty", style = MaterialTheme.typography.bodySmall, color = Soft.colors.textSecondary)
+        Spacer(Modifier.height(8.dp))
         Spacer(Modifier.height(8.dp))
         sites.forEach { s ->
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -216,8 +222,8 @@ private fun MoreOptionsCard() {
             }
         })
     }
+    SettingsSection("More")
     SoftCard {
-        CardHeader(rememberVectorPainter(Icons.Filled.Settings), "More")
         Spacer(Modifier.height(6.dp))
         SoftSwitchRow("Add leave & holidays to my calendar", null, cal) { v ->
             if (v && !com.attendance.tracker.service.CalendarSync.permitted(ctx))
@@ -239,9 +245,12 @@ private fun clock12Min(m: Int) = "%d:%02d %s".format(if ((m / 60) % 12 == 0) 12 
 private fun TimeRow(label: String, minutes: Int, onPicked: (Int) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Soft.colors.textSecondary)
-        androidx.compose.material3.TextButton(onClick = {
-            android.app.TimePickerDialog(ctx, { _, h, m -> onPicked(h * 60 + m) }, minutes / 60, minutes % 60, false).show()
-        }) { Text(clock12Min(minutes)) }
+        Text(label, Modifier.weight(1f).padding(end = 10.dp), style = MaterialTheme.typography.bodyMedium, color = Soft.colors.textPrimary)
+        Text(clock12Min(minutes),
+            Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(Soft.colors.cardMuted)
+                .pressScale { android.app.TimePickerDialog(ctx, { _, h, m -> onPicked(h * 60 + m) }, minutes / 60, minutes % 60, false).show() }
+                .defaultMinSize(minHeight = Soft.minTouch).wrapContentHeight(Alignment.CenterVertically)
+                .padding(horizontal = 14.dp),
+            style = MaterialTheme.typography.labelLarge, color = Soft.colors.accent)
     }
 }

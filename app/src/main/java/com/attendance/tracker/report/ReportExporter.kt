@@ -74,8 +74,9 @@ object ReportExporter {
         fun newPage() {
             page?.let { doc.finishPage(it) }
             pageNo++
-            page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo).create())
-            val c = page!!.canvas
+            val started = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo).create())
+            page = started
+            val c = started.canvas
             y = M + 10
             if (pageNo == 1) {
                 c.drawText("Attendance report — ${r.month.format(monthFmt)}", M, y, title); y += 18
@@ -103,7 +104,7 @@ object ReportExporter {
             if (d.workedSec == 0L && d.mark == null && d.holiday == null && d.punches.isEmpty() &&
                 d.state != com.attendance.tracker.report.DayState.ABSENT) return@forEach
             if (y > H - M) newPage()
-            val c = page!!.canvas
+            val c = page?.canvas ?: return@forEach
             val manual = d.punches.count { it.detail.startsWith(AttendanceController.MANUAL_PREFIX) }
             val cells = listOf(
                 d.date.format(dateFmt), t(d.firstInMs), t(d.lastOutMs), hm(d.workedSec), hm(d.lunchSec), hm(d.overtimeSec),

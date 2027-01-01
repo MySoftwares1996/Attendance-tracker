@@ -48,12 +48,25 @@ object BackupManager {
      * Optional password for the backup file that leaves the phone (on-phone copies stay plain: they never
      * leave the app's private storage). Kept in app-private storage so the automatic backups can use it.
      */
-    private fun storedPassword(ctx: Context): String? =
-        ctx.getSharedPreferences(META, Context.MODE_PRIVATE).getString("pw", null)?.takeIf { it.isNotEmpty() }
-    fun hasPassword(ctx: Context): Boolean = storedPassword(ctx) != null
+    private fun storedPassword(ctx: Context): String? {
+        val p = ctx.getSharedPreferences(META, Context.MODE_PRIVATE)
+        p.getString("pwk", null)?.takeIf { it.isNotEmpty() }?.let { return PasswordVault.open(it) }
+        // Older versions kept the password as plain text: move it into the Keystore the first time it is read.
+        val legacy = p.getString("pw", null)?.takeIf { it.isNotEmpty() } ?: return null
+        PasswordVault.seal(legacy)?.let { p.edit().putString("pwk", it).remove("pw").apply() }
+        return legacy
+    }
+    /** A password was set but can't be read back (e.g. the Keystore key was lost): never write a plain backup then. */
+    private fun passwordUnreadable(ctx: Context): Boolean =
+        ctx.getSharedPreferences(META, Context.MODE_PRIVATE).getString("pwk", null)?.isNotEmpty() == true && storedPassword(ctx) == null
+    fun hasPassword(ctx: Context): Boolean = storedPassword(ctx) != null || passwordUnreadable(ctx)
     fun setPassword(ctx: Context, password: String?) {
         ctx.getSharedPreferences(META, Context.MODE_PRIVATE).edit().apply {
-            if (password.isNullOrEmpty()) remove("pw") else putString("pw", password)
+            remove("pw"); remove("pwk")
+            if (!password.isNullOrEmpty()) {
+                val sealed = PasswordVault.seal(password)
+                if (sealed != null) putString("pwk", sealed) else putString("pw", password)
+            }
         }.apply()
     }
 
@@ -87,13 +100,12 @@ object BackupManager {
         // On-phone daily copy (atomic: temp file then rename)
         runCatching {
             val dir = localDir(ctx)
-            val tmp = File(dir, "tmp-${System.nanoTime()}.part"); tmp.writeText(text)
+            val tmp = File(dir, "tmp.part"); tmp.writeText(text)
             tmp.renameTo(File(dir, "auto-${LocalDate.now()}.json"))
             dir.listFiles { f -> f.name.startsWith("auto-") }.orEmpty().sortedByDescending { it.name }.drop(KEEP_LOCAL).forEach { it.delete() }
-            // Leftovers of a write that was cut off (phone switched off mid-save).
-            dir.listFiles { f -> f.name.endsWith(".part") && System.currentTimeMillis() - f.lastModified() > 3_600_000L }.orEmpty().forEach { it.delete() }
         }
         val uri = backupUri(ctx) ?: return false
+        if (passwordUnreadable(ctx)) return false // password lost: don't silently write an unprotected file
         val outText = storedPassword(ctx)?.let { com.attendance.tracker.core.BackupCrypto.encrypt(text, it) } ?: text
         return runCatching {
             ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(outText.toByteArray()); it.flush() }
@@ -107,7 +119,7 @@ object BackupManager {
     /** Saves an on-phone copy of everything now under [name] (e.g. before a reset). */
     fun saveLocal(ctx: Context, name: String): Boolean = runCatching {
         val dir = localDir(ctx)
-        val tmp = File(dir, "tmp-${System.nanoTime()}.part"); tmp.writeText(export(ctx).toString()); check(tmp.renameTo(File(dir, "$name.json")))
+        val tmp = File(dir, "tmp.part"); tmp.writeText(export(ctx).toString()); check(tmp.renameTo(File(dir, "$name.json")))
     }.isSuccess
 
     private fun prefsJson(ctx: Context, file: String): JSONObject {
@@ -201,7 +213,7 @@ object BackupManager {
         val safety = export(ctx).toString()
         if (saveCurrent) runCatching {
             val dir = localDir(ctx)
-            val tmp = File(dir, "tmp-${System.nanoTime()}.part"); tmp.writeText(safety); tmp.renameTo(File(dir, "before-restore.json"))
+            val tmp = File(dir, "tmp.part"); tmp.writeText(safety); tmp.renameTo(File(dir, "before-restore.json"))
         }.onFailure { return "Couldn't save a safety copy first, so nothing was changed." }
         return try {
             applyParsed(ctx, parsed)

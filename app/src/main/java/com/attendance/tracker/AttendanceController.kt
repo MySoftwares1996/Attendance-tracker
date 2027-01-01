@@ -85,6 +85,7 @@ object AttendanceController {
         settings = SettingsRepository(app)
         db = AttendanceDb(app)
         com.attendance.tracker.ui.ThemeMode.mode = settings.themeMode
+        com.attendance.tracker.ui.ThemeMode.accent = settings.accentStyle
         runCatching { settings.pruneOnceFlags() }
         engine.reset(settings.presence)
         _state.value = LiveState(presence = engine.presence, lunch = settings.lunch)
@@ -151,8 +152,8 @@ object AttendanceController {
 
     /** Deletes all records AND the whole setup; the app starts from the setup wizard again. */
     fun resetEverything() {
-        runCatching { com.attendance.tracker.service.TrackingService.stop(app) }
-        runCatching { com.attendance.tracker.service.GeofenceManager.unregister(app) }
+        runLogged("TrackingService stop") { com.attendance.tracker.service.TrackingService.stop(app) }
+        runLogged("GeofenceManager unregister") { com.attendance.tracker.service.GeofenceManager.unregister(app) }
         clearRecords(keepToday = false)
         synchronized(this) {
             settings.wipe()
@@ -170,7 +171,7 @@ object AttendanceController {
         engine.reset(settings.presence)
         lastStatus = null
         _state.value = LiveState(presence = engine.presence, lunch = settings.lunch)
-        runCatching { com.attendance.tracker.service.GeofenceManager.register(app) }
+        runLogged("GeofenceManager register") { com.attendance.tracker.service.GeofenceManager.register(app) }
         refresh()
     }
 
@@ -232,7 +233,6 @@ object AttendanceController {
                                 db.insertEvent(t.atMs, EventType.CHECK_IN, "Entered ${s.office?.name}$gateTxt$first$gapTxt${trustStamp()}",
                                     sample.lat, sample.lng, sample.accuracyM)
                                 punchAlert(true, t.atMs, t.gate?.name, t.gapBeforeSec >= GAP_NOTE_SEC)
-                                askArrivalIfOdd(t.atMs, "Entered ${s.office?.name}$gateTxt$first$gapTxt", sample.accuracyM)
                                 cancelEarlyLeave() // came back in: no need to warn any more
                                 if (t.from == Presence.OUTSIDE) onReturnInside(t.atMs)
                             }
@@ -267,11 +267,10 @@ object AttendanceController {
         val out = punches.lastOrNull()?.takeIf { it.type == EventType.CHECK_OUT } ?: return false
         if (out.detail.startsWith(MANUAL_PREFIX) || out.detail.contains("Edited from")) return false
         val gapMs = inMs - out.timeMs
-        if (gapMs < 0 || gapMs > com.attendance.tracker.core.Rules.GLITCH_MAX_GAP_MS) return false
         val between = trail.filter { it.timeMs in (out.timeMs - 30_000L)..inMs }
-        if (between.isEmpty()) return false          // no readings to judge by: keep the punch
-        val farthest = between.maxOf { office.edgeDistanceM(it.lat, it.lng) }
-        if (farthest > com.attendance.tracker.core.Rules.GLITCH_MAX_BEYOND_M) return false
+        // No readings to judge by: keep the punch.
+        val farthest = between.takeIf { it.isNotEmpty() }?.maxOf { office.edgeDistanceM(it.lat, it.lng) }
+        if (!com.attendance.tracker.core.DayDecisions.isFalseOut(gapMs, farthest) || farthest == null) return false
         db.deleteEvent(out.id)
         db.insertEvent(inMs, EventType.TRACKING, "Removed a false OUT at ${clock(out.timeMs)} \u2014 GPS drifted outside the boundary " +
             "(at most ${farthest.coerceAtLeast(0.0).toInt()} m) and you were back by ${clock(inMs)}")
@@ -421,12 +420,6 @@ object AttendanceController {
                     resumed -> " — phone stopped the app; restarted automatically"
                     else -> " — phone was asleep"
                 })
-            // Were you in the office during the gap? Ask, so a missed IN/OUT is fixed the same day.
-            val today = Instant.ofEpochMilli(nowMs).atZone(zone()).toLocalDate()
-            val atOffice = db.events(today.atStartOfDay(zone()).toInstant().toEpochMilli(), nowMs).any { it.type == EventType.CHECK_IN }
-            if (atOffice && com.attendance.tracker.core.PunchChecks.gapNeedsAsking((nowMs - prev) / 60_000, true, locationOff))
-                notify(GAP_ASK_ID, "Phone wasn't tracking ${f(prev)}\u2013${f(nowMs)}",
-                    "Were you in the office? If a punch was missed, add it from Today \u2192 Review.", private = true)
         }
         settings.lastHeartbeatMs = nowMs
     }
@@ -451,17 +444,10 @@ object AttendanceController {
     private fun lunchTakenSec(date: LocalDate, nowMs: Long): Long {
         val from = date.atStartOfDay(zone()).toInstant().toEpochMilli()
         val to = date.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli()
-        var total = 0L
-        var open: Long? = null
-        for (e in db.events(from, to)) {
-            when (e.type) {
-                EventType.LUNCH_START -> open = e.timeMs
-                EventType.LUNCH_END -> { open?.let { total += (e.timeMs - it) / 1000 }; open = null }
-                else -> Unit
-            }
-        }
         val active = settings.lunch
-        if (active.active && active.startedAtMs in from until to) total += ((nowMs - active.startedAtMs) / 1000).coerceAtLeast(0)
+        val total = com.attendance.tracker.core.DayDecisions.lunchLogSec(
+            db.events(from, to).filter { it.type == EventType.LUNCH_START || it.type == EventType.LUNCH_END }.map { (it.type == EventType.LUNCH_START) to it.timeMs },
+            if (active.active) active.startedAtMs else null, nowMs, from, to)
         // Outings you came back from count as your lunch break too (e.g. OUT 2:14, IN 3:24 = 70 min).
         val ev = db.events(from, to)
         val tev = timelineEvents(ev)
@@ -527,7 +513,7 @@ object AttendanceController {
         COMP_OFF("CO", "Comp-off", DayMark.LEAVE),
     }
 
-    data class LeaveDay(val date: LocalDate, val type: LeaveType, val half: Boolean, val reason: String, val pending: Boolean = false)
+    data class LeaveDay(val date: LocalDate, val type: LeaveType, val half: Boolean, val reason: String)
 
     // ───────────── permission ─────────────
 
@@ -547,16 +533,9 @@ object AttendanceController {
     // ───────────── missed punches ─────────────
 
     /** Adds a punch the phone missed (battery dead, phone off). Clearly marked as manual. */
-    @Synchronized
-    fun addManualPunch(isIn: Boolean, timeMs: Long, reason: String): Long {
-        val id = db.insertEvent(timeMs, if (isIn) EventType.CHECK_IN else EventType.CHECK_OUT, "$MANUAL_PREFIX${reason.trim()}")
-        followLatestPunch(isIn, timeMs)
-        refresh()
-        return id
-    }
-
-    /** If the punch at [timeMs] is today's latest, detection follows it, so the next crossing is recorded automatically. */
-    private fun followLatestPunch(isIn: Boolean, timeMs: Long) {
+    fun addManualPunch(isIn: Boolean, timeMs: Long, reason: String) {
+        db.insertEvent(timeMs, if (isIn) EventType.CHECK_IN else EventType.CHECK_OUT, "$MANUAL_PREFIX${reason.trim()}")
+        // If it's today's latest punch, detection follows it, so coming back in is recorded automatically.
         val day = LocalDateTime.ofInstant(Instant.ofEpochMilli(timeMs), zone()).toLocalDate()
         val later = db.events(timeMs + 1, day.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli())
             .any { it.type == EventType.CHECK_IN || it.type == EventType.CHECK_OUT }
@@ -564,54 +543,8 @@ object AttendanceController {
             val p = if (isIn) Presence.INSIDE else Presence.OUTSIDE
             engine.reset(p); settings.presence = p
             _state.value = _state.value.copy(presence = p)
-            runCatching { com.attendance.tracker.service.TrackingService.start(app, burst = true) }
+            runLogged("TrackingService start") { com.attendance.tracker.service.TrackingService.start(app, burst = true) }
         }
-    }
-
-    // ───────────── undo (the 5-second bar after an action) ─────────────
-
-    /** Undo of [addManualPunch]: the punch goes away without a trace (it was a slip, not a correction). */
-    @Synchronized
-    fun undoManualPunch(id: Long, isIn: Boolean, timeMs: Long) {
-        db.deleteEvent(id)
-        followLatestPunch(!isIn, timeMs - 1)
-        refresh()
-    }
-
-    /** Undo of [editPunch]: the punch gets back its original time and note. */
-    @Synchronized
-    fun undoEditPunch(original: com.attendance.tracker.data.AttendanceEvent) {
-        db.updateEvent(original.id, original.timeMs, original.detail)
-        refresh()
-    }
-
-    /** Undo of [removePunch]: the punch comes back exactly as it was, and the removal note is dropped. */
-    @Synchronized
-    fun restorePunch(e: com.attendance.tracker.data.AttendanceEvent) {
-        db.events(e.timeMs, e.timeMs + 1).filter { it.type == EventType.TRACKING && it.detail.startsWith("Removed ") }
-            .forEach { db.deleteEvent(it.id) }
-        db.insertEvent(e.timeMs, e.type, e.detail, e.lat, e.lng, e.accuracyM)
-        followLatestPunch(e.type == EventType.CHECK_IN, e.timeMs)
-        refresh()
-    }
-
-    /** Undo of [startLunch] made at [atMs]. */
-    @Synchronized
-    fun undoStartLunch(atMs: Long) {
-        val l = settings.lunch
-        if (!l.active || l.startedAtMs != atMs) return
-        db.events(atMs, atMs + 1).filter { it.type == EventType.LUNCH_START }.forEach { db.deleteEvent(it.id) }
-        settings.lunch = LunchState()
-        refresh()
-    }
-
-    /** Undo of [endLunch] made at [endMs]: lunch is running again from [startedAtMs]. */
-    @Synchronized
-    fun undoEndLunch(startedAtMs: Long, endMs: Long) {
-        if (settings.lunch.active) return
-        db.events(endMs, endMs + 1).filter { it.type == EventType.LUNCH_END || (it.type == EventType.STATUS && it.detail.startsWith("Extra lunch")) }
-            .forEach { db.deleteEvent(it.id) }
-        settings.lunch = LunchState(true, startedAtMs)
         refresh()
     }
 
@@ -619,7 +552,6 @@ object AttendanceController {
      * Corrects the time of an IN / OUT. The original time and your reason stay in the record
      * ("Edited from 9:27 AM · reason"), so a correction is never hidden.
      */
-    @Synchronized
     fun editPunch(e: com.attendance.tracker.data.AttendanceEvent, newMs: Long, reason: String) {
         if (e.type != EventType.CHECK_IN && e.type != EventType.CHECK_OUT) return
         val base = e.detail.substringBefore(" \u00b7 Edited from ")
@@ -700,7 +632,6 @@ object AttendanceController {
         refresh()
     }
 
-    @Synchronized
     fun deleteManualPunch(e: com.attendance.tracker.data.AttendanceEvent) {
         if (e.detail.startsWith(MANUAL_PREFIX)) { db.deleteEvent(e.id); refresh() }
     }
@@ -804,21 +735,25 @@ object AttendanceController {
                     notify(4208, "Time for a short break \u2615", "${blocks * 2} hours at work without a break. Stretch, walk, drink some water.", snooze = true)
             }
         }
-        // Monthly summary on the 1st (from 9 AM) for last month.
-        if (now.dayOfMonth == 1 && minOfDay >= com.attendance.tracker.core.Rules.MONTHLY_SUMMARY_FROM_MIN && settings.remindMonthly) {
+        // Monthly summary from the 1st (9 AM) for last month; still sent up to the 5th if the phone was off or the app idle on the 1st.
+        if (com.attendance.tracker.core.ReminderRules.monthlySummaryDue(now.dayOfMonth, minOfDay, com.attendance.tracker.core.Rules.MONTHLY_SUMMARY_FROM_MIN) && settings.remindMonthly) {
             val last = java.time.YearMonth.from(now).minusMonths(1)
-            if (settings.firstTime("monthly_$last")) runCatching { monthlySummary(last) }
+            if (!settings.seen("monthly_$last")) runLogged("monthly summary") { monthlySummary(last); settings.firstTime("monthly_$last") }
         }
         // Pay check, a few days into the month: once the salary has probably arrived, ask for the credited amount.
-        if (now.dayOfMonth in 3..10 && minOfDay >= com.attendance.tracker.core.Rules.MONTHLY_SUMMARY_FROM_MIN && settings.remindMonthly) {
+        if (com.attendance.tracker.core.ReminderRules.payCheckDue(now.dayOfMonth, minOfDay, com.attendance.tracker.core.Rules.MONTHLY_SUMMARY_FROM_MIN) && settings.remindMonthly) {
             val prev = java.time.YearMonth.from(now).minusMonths(1)
-            if (settings.creditedPay[prev.toString()] == null && settings.salaryRulesFor(prev).monthlyGross > 0 && settings.firstTime("paycheck_$prev")) {
-                runCatching {
-                    com.attendance.tracker.report.MonthReports.build(prev).payslip()?.let { p ->
-                        notify(4209, "Salary for ${prev.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())} arrived?",
-                            "Estimate \u20B9${"%,.0f".format(p.net)}. Open Salary and enter the amount credited to check the difference.", private = true)
+            if (settings.creditedPay[prev.toString()] == null && settings.salaryRulesFor(prev).monthlyGross > 0 && !settings.seen("paycheck_$prev")) {
+                // The report is heavy: build it off the caller's thread, and only mark the reminder as sent once it really was.
+                Thread {
+                    runCatching {
+                        com.attendance.tracker.report.MonthReports.build(prev).payslip()?.let { p ->
+                            if (settings.firstTime("paycheck_$prev"))
+                                notify(4209, "Salary for ${prev.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())} arrived?",
+                                    "Estimate \u20B9${"%,.0f".format(p.net)}. Open Salary and enter the amount credited to check the difference.", private = true)
+                        }
                     }
-                }
+                }.apply { isDaemon = true; name = "pay-check"; start() }
             }
         }
         // Missed-OUT safety net: yesterday ended with an IN and no OUT.
@@ -828,9 +763,9 @@ object AttendanceController {
             }
         }
         // Weekly report: Saturday evening (or Sunday if Saturday was missed).
-        if ((now.dayOfWeek == java.time.DayOfWeek.SATURDAY && minOfDay >= settings.weeklyReportFromMin) || now.dayOfWeek == java.time.DayOfWeek.SUNDAY) {
+        if (com.attendance.tracker.core.ReminderRules.weeklyReportDue(now.dayOfWeek, minOfDay, settings.weeklyReportFromMin)) {
             val wk = now.toLocalDate().with(java.time.DayOfWeek.MONDAY).toString()
-            if (settings.remindWeekly && settings.firstTime("weekly_$wk")) runCatching { weeklyReport(now.toLocalDate()) }
+            if (settings.remindWeekly && !settings.seen("weekly_$wk")) runLogged("weekly report") { weeklyReport(now.toLocalDate()); settings.firstTime("weekly_$wk") }
         }
         // Lunch reminder: in the office, no lunch yet by 2 PM (the hour comes off at 4 PM anyway).
         if (status == WorkStatus.IN_OFFICE && settings.remindLunchOver && plan.lunchTakenSec == 0L && !lunch.active &&
@@ -864,7 +799,6 @@ object AttendanceController {
     }
 
     /** "I'm in" from the morning check: a clearly labelled manual IN at the moment of the tap. */
-    @Synchronized
     fun recordInNow() {
         (app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(MORNING_ID)
         if (plan().start == null) addManualPunch(true, System.currentTimeMillis(), "Confirmed at morning check")
@@ -893,8 +827,7 @@ object AttendanceController {
         while (d.isBefore(today)) {
             val ev = db.events(d.atStartOfDay(zone()).toInstant().toEpochMilli(), d.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli())
             val mark = db.dayMark(d.toString())
-            if (d.dayOfWeek in sched.workDays && mark?.fullDayOff != true && mark != DayMark.PRESENT && mark != DayMark.ABSENT &&
-                ev.any { it.type == EventType.CHECK_IN }) {
+            if (com.attendance.tracker.core.DayDecisions.countsTowardWeekBalance(d.dayOfWeek, sched.workDays, mark, ev.any { it.type == EventType.CHECK_IN })) {
                 sum += netWorkedSec(ev, ev.maxOf { it.timeMs }, d) - netTargetSec(d)
             }
             d = d.plusDays(1)
@@ -940,7 +873,7 @@ object AttendanceController {
         if (private) b.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(
             NotificationCompat.Builder(app, AttendanceApp.CHANNEL_REMINDERS).setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Attendance update").setContentText("Unlock to see details").build())
-        runCatching { nm.notify(id, b.build()); postGroupSummary(nm) }
+        runLogged("nm notify") { nm.notify(id, b.build()); postGroupSummary(nm) }
     }
 
     private const val LUNCH_ASK_ID = 4100
@@ -1090,12 +1023,11 @@ object AttendanceController {
 
     /** Lunch allowance that is always deducted on [day] (none on a half day). */
     fun lunchAllowanceSec(day: LocalDate): Long =
-        if (db.dayMark(day.toString()) == DayMark.HALF_DAY) 0L else settings.settings.value.schedule.maxLunchMinutes * 60L
+        com.attendance.tracker.core.DayDecisions.lunchAllowanceSec(settings.settings.value.schedule.maxLunchMinutes, db.dayMark(day.toString()) == DayMark.HALF_DAY)
 
     /** Net target for [day]: e.g. 8h 30m, halved on a half day. */
     fun netTargetSec(day: LocalDate): Long {
-        val net = settings.settings.value.schedule.netMinutes * 60L
-        return if (db.dayMark(day.toString()) == DayMark.HALF_DAY) net / 2 else net
+        return com.attendance.tracker.core.DayDecisions.netTargetSec(settings.settings.value.schedule.netMinutes, db.dayMark(day.toString()) == DayMark.HALF_DAY)
     }
 
     /** Net worked on [day]: office + on duty, minus lunch (at least the allowance, even if skipped). */
@@ -1181,7 +1113,7 @@ object AttendanceController {
         else if (left > 0) b.addAction(0, "Use ${fmtHm(left * 60L)} permission", action(EarlyLeaveReceiver.USE_PERMISSION, 81, left))
         b.addAction(0, "On duty", action(EarlyLeaveReceiver.ON_DUTY, 82))
         b.addAction(0, "OK", action(EarlyLeaveReceiver.DISMISS, 83))
-        runCatching { nm.notify(EARLY_LEAVE_ID, b.build()) }
+        runLogged("nm notify") { nm.notify(EARLY_LEAVE_ID, b.build()) }
         refresh()
         return true
     }
@@ -1198,19 +1130,14 @@ object AttendanceController {
         val (_, _, lunch) = presenceSec(st.today.timeline, nowMs)
         val minOfDay = now.hour * 60 + now.minute
         // A lunch only counts once it's real (10+ min); a few seconds from tapping Lunch twice doesn't.
-        if (lunch < MIN_REAL_LUNCH_SEC && minOfDay < settings.lunchDeductAtMin) return null
-        // Out now for less than a lunch break (+30 min) before the lunch-deduct time: probably lunch, don't nag.
         val lastOut = st.today.punches.lastOrNull()?.takeIf { it.type == EventType.CHECK_OUT }?.timeMs
-        if (lastOut != null && minOfDay < settings.lunchDeductAtMin &&
-            nowMs - lastOut < (settings.settings.value.schedule.maxLunchMinutes + 30) * 60_000L) return null
-        val short = netTargetSec(day) - netWorkedSec(st.today.timeline, nowMs, day)
-        if (short < 60) return null
-        val need = (((short + 59) / 60 + 29) / 30 * 30).toInt()
+        val short = com.attendance.tracker.core.DayDecisions.earlyLeaveShortSec(lunch, minOfDay, settings.lunchDeductAtMin, MIN_REAL_LUNCH_SEC, lastOut, nowMs,
+            settings.settings.value.schedule.maxLunchMinutes, netTargetSec(day), netWorkedSec(st.today.timeline, nowMs, day)) ?: return null
+        val need = com.attendance.tracker.core.DayDecisions.permissionNeededMin(short)
         val left = permissionLeftMin(day) - permissionMin(day)
         return Triple(short, need, left)
     }
 
-    @Synchronized
     fun usePermissionForEarlyLeave(minutes: Int) {
         val today = LocalDate.now()
         val add = minutes.coerceAtMost(permissionLeftMin(today) - permissionMin(today)).coerceAtLeast(0)
@@ -1224,7 +1151,6 @@ object AttendanceController {
         confirmPendingDuty("Official work")
     }
 
-    @Synchronized
     fun dismissEarlyLeave() {
         settings.pendingDutyOutMs = 0L
         cancelEarlyLeave()
@@ -1350,24 +1276,10 @@ object AttendanceController {
         managerIntent(text)?.let {
             b.addAction(0, "Send to manager", PendingIntent.getActivity(app, 82, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         }
-        runCatching { nm.notify(4401, b.build()) }
+        runLogged("nm notify") { nm.notify(4401, b.build()) }
     }
 
     /** Average first-IN time (minutes after midnight) over the last 30 days, or null. */
-    /** First IN of the day far from your usual arrival, with a time that wasn't precisely measured: ask if it is right. */
-    private fun askArrivalIfOdd(atMs: Long, note: String, accuracyM: Float) = runCatching {
-        val day = Instant.ofEpochMilli(atMs).atZone(zone()).toLocalDate()
-        val earlier = db.events(day.atStartOfDay(zone()).toInstant().toEpochMilli(), atMs)
-            .any { it.type == EventType.CHECK_IN }
-        if (earlier) return@runCatching
-        val t = LocalDateTime.ofInstant(Instant.ofEpochMilli(atMs), zone())
-        val usual = usualArrivalMin() ?: return@runCatching
-        val q = com.attendance.tracker.core.PunchMethod.of(note, accuracyM).quality
-        if (com.attendance.tracker.core.PunchChecks.shouldAskArrival(t.hour * 60 + t.minute, usual, q))
-            notify(ARRIVAL_ASK_ID, "IN recorded ${clock(atMs)}",
-                "You usually arrive about ${clock(day.atStartOfDay().plusMinutes(usual.toLong()))}. If this time is wrong, open the app and tap the day bar \u2192 the punch to change it.", private = true)
-    }
-
     fun usualArrivalMin(): Int? {
         val today = LocalDate.now()
         val from = today.minusDays(30).atStartOfDay(zone()).toInstant().toEpochMilli()
@@ -1375,15 +1287,13 @@ object AttendanceController {
         val firsts = db.events(from, to).filter { it.type == EventType.CHECK_IN }
             .groupBy { Instant.ofEpochMilli(it.timeMs).atZone(zone()).toLocalDate() }
             .map { (_, v) -> Instant.ofEpochMilli(v.minOf { it.timeMs }).atZone(zone()).toLocalTime().let { it.hour * 60 + it.minute } }
-        return if (firsts.isEmpty()) null else firsts.sum() / firsts.size
+        return com.attendance.tracker.core.DayDecisions.usualArrivalMin(firsts)
     }
 
     private const val DUTY_ASK_ID = 4110
     private const val EARLY_LEAVE_ID = 4120
     private const val MORNING_ID = 4130
     private const val FROZEN_ID = 4140
-    private const val GAP_ASK_ID = 4141
-    private const val ARRIVAL_ASK_ID = 4142
     private val TIMELINE_TYPES = setOf(EventType.CHECK_IN, EventType.CHECK_OUT, EventType.LUNCH_START,
         EventType.LUNCH_END, EventType.DUTY_START, EventType.DUTY_END)
 
@@ -1402,7 +1312,7 @@ object AttendanceController {
         }
         db.insertEvent(nowMs, EventType.LUNCH_START, "Lunch declared ($where)")
         // Going out for lunch: watch GPS closely so the walk out is caught at once.
-        if (engine.presence == Presence.INSIDE) runCatching { com.attendance.tracker.service.TrackingService.start(app, burst = true) }
+        if (engine.presence == Presence.INSIDE) runLogged("TrackingService start") { com.attendance.tracker.service.TrackingService.start(app, burst = true) }
         refresh(nowMs)
         return null
     }
@@ -1424,7 +1334,6 @@ object AttendanceController {
     }
 
     /** Office/geofence changed: forget the old inside/outside decision and re-arm geofences. */
-    @Synchronized
     fun onOfficeChanged() {
         engine.reset(Presence.UNKNOWN)
         settings.presence = Presence.UNKNOWN
@@ -1522,14 +1431,8 @@ object AttendanceController {
         val r = com.attendance.tracker.report.MonthReports.build(month)
         val pay = r.payslip()?.let { " \u00b7 take-home \u20B9 %,.0f".format(it.net) } ?: ""
         val perm = r.permissionMin
-        val from = month.atDay(1).atStartOfDay(zone()).toInstant().toEpochMilli()
-        val to = month.plusMonths(1).atDay(1).atStartOfDay(zone()).toInstant().toEpochMilli()
-        val acc = com.attendance.tracker.core.PunchChecks.accuracyLine(db.events(from, to)
-            .filter { it.type == EventType.CHECK_IN || it.type == EventType.CHECK_OUT }
-            .map { com.attendance.tracker.core.PunchMethod.of(it.detail, it.accuracyM) })
         notify(4206, "${month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM"))}: ${r.presentDays} days present",
-            "Absent ${r.absentDays} \u00b7 half days ${r.halfDays} \u00b7 permission ${perm / 60}h ${perm % 60}m$pay\nDetection: $acc \u00b7 backup saved", private = true)
-        runCatching { com.attendance.tracker.backup.BackupManager.backupSoon(app) }
+            "Absent ${r.absentDays} \u00b7 half days ${r.halfDays} \u00b7 permission ${perm / 60}h ${perm % 60}m$pay", private = true)
     }
 
     /** Morning after: a day that ended with an IN but no OUT (phone off / battery dead). */
@@ -1538,7 +1441,7 @@ object AttendanceController {
         val ev = db.events(y.atStartOfDay(zone()).toInstant().toEpochMilli(), today.atStartOfDay(zone()).toInstant().toEpochMilli())
             .filter { it.type == EventType.CHECK_IN || it.type == EventType.CHECK_OUT }
         val last = ev.lastOrNull() ?: return null
-        return if (last.type == EventType.CHECK_IN) y to last.timeMs else null
+        return com.attendance.tracker.core.DayDecisions.missedOutAt(last.type == EventType.CHECK_IN, last.timeMs)?.let { y to it }
     }
 
     private fun alert(status: WorkStatus, plan: DayPlan) {

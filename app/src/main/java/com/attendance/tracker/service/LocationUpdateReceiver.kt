@@ -18,11 +18,8 @@ class LocationUpdateReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread {
             try {
-                result.locations.forEach { l ->
-                    runCatching { AttendanceController.onLocation(l.toSample()) }
-                        .onFailure { com.attendance.tracker.CrashLog.recordCaught(context, "background location", it) }
-                }
-                if (!TrackingService.running) runCatching { TrackingService.start(context) }
+                result.locations.forEach { AttendanceController.onLocation(it.toSample()) }
+                if (!TrackingService.running) com.attendance.tracker.runLogged("TrackingService.start") { TrackingService.start(context) }
             } finally {
                 pending.finish()
             }

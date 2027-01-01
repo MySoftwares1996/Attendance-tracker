@@ -82,14 +82,10 @@ class TrackingService : LifecycleService() {
         override fun onLocationResult(result: LocationResult) {
             val samples = result.locations.map { it.toSample() }
             lifecycleScope.launch(worker) {
-                // One bad reading must never stop the ones after it, or crash the tracker.
-                samples.forEach { s ->
-                    try { AttendanceController.onLocation(s) }
-                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (t: Throwable) { com.attendance.tracker.CrashLog.recordCaught(applicationContext, "location", t) }
-                }
+                samples.forEach { AttendanceController.onLocation(it) }
                 withContext(Dispatchers.Main) {
-                    runCatching { applyMode(force = false); updateNotification() }
+                    applyMode(force = false)
+                    updateNotification()
                 }
             }
         }
@@ -111,10 +107,7 @@ class TrackingService : LifecycleService() {
                 CurrentLocationRequest.Builder().setPriority(Priority.PRIORITY_HIGH_ACCURACY)
                     .setMaxUpdateAgeMillis(20_000).setDurationMillis(25_000).build(), null
             ).addOnSuccessListener { loc ->
-                if (loc != null) lifecycleScope.launch(worker) {
-                    runCatching { AttendanceController.onLocation(loc.toSample()) }
-                        .onFailure { com.attendance.tracker.CrashLog.recordCaught(applicationContext, "catch-up location", it) }
-                }
+                if (loc != null) lifecycleScope.launch(worker) { AttendanceController.onLocation(loc.toSample()) }
             }
         } catch (_: SecurityException) { }
     }
@@ -179,21 +172,17 @@ class TrackingService : LifecycleService() {
             ticker = lifecycleScope.launch {
                 while (isActive) {
                     val now = System.currentTimeMillis()
-                    // Each pass is guarded: an error is logged and the next minute runs as normal, so tracking never stops on its own.
-                    try {
-                        withContext(worker) {
-                            AttendanceController.recordHeartbeat(now, resumed = false)
-                            AttendanceController.tick(now)
-                        }
-                        watchdog()
-                        // Inside but no reading for a few minutes (phone asleep, weak signal): ask for a fresh one.
-                        val live = AttendanceController.state.value
-                        if (live.presence == com.attendance.tracker.core.Presence.INSIDE &&
-                            now - (live.lastAcceptedMs ?: 0L) > 5 * 60_000L && now - lastCatchUpMs > 10 * 60_000L) catchUpFix()
-                        applyMode(force = false)
-                        updateNotification()
-                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (t: Throwable) { com.attendance.tracker.CrashLog.recordCaught(applicationContext, "tracking tick", t) }
+                    withContext(worker) {
+                        AttendanceController.recordHeartbeat(now, resumed = false)
+                        AttendanceController.tick(now)
+                    }
+                    watchdog()
+                    // Inside but no reading for a few minutes (phone asleep, weak signal): ask for a fresh one.
+                    val live = AttendanceController.state.value
+                    if (live.presence == com.attendance.tracker.core.Presence.INSIDE &&
+                        now - (live.lastAcceptedMs ?: 0L) > 5 * 60_000L && now - lastCatchUpMs > 10 * 60_000L) catchUpFix()
+                    applyMode(force = false)
+                    updateNotification()
                     runCatching { UpdateManager.checkIfDue(applicationContext) }
                     // Wake at the start of each minute (or every 20 s), so the notification shows the same minute as the app.
                     val toNextMinute = 60_000L - System.currentTimeMillis() % 60_000L + 300L
@@ -338,7 +327,7 @@ class TrackingService : LifecycleService() {
         val sig = LiveNotification.lastBuiltSig
         if (sig == lastPostedSig) return
         lastPostedSig = sig
-        runCatching { nm.notify(NOTIF_ID, n) }
+        com.attendance.tracker.runLogged("nm.notify") { nm.notify(NOTIF_ID, n) }
     }
 
     companion object {
@@ -367,16 +356,19 @@ class TrackingService : LifecycleService() {
                 if (now - lastBurstRequestMs < BURST_REQUEST_GAP_MS) return
                 lastBurstRequestMs = now
             }
-            ContextCompat.startForegroundService(
-                ctx, Intent(ctx, TrackingService::class.java).putExtra(EXTRA_BURST, burst)
-            )
+            // Android 12+ refuses this when the app is in the background; record it instead of crashing the caller.
+            com.attendance.tracker.runLogged("TrackingService.start") {
+                ContextCompat.startForegroundService(
+                    ctx, Intent(ctx, TrackingService::class.java).putExtra(EXTRA_BURST, burst)
+                )
+            }
         }
 
         /** Re-draw the live notification (e.g. after the Live Updates setting changed). */
         fun refreshNotification(ctx: Context) {
             if (!running) return
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            runCatching { nm.notify(NOTIF_ID, LiveNotification.build(ctx)) }
+            com.attendance.tracker.runLogged("nm.notify") { nm.notify(NOTIF_ID, LiveNotification.build(ctx)) }
         }
 
         fun stop(ctx: Context) {

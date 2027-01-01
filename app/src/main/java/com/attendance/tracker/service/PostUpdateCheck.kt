@@ -33,8 +33,8 @@ object PostUpdateCheck {
         runCatching { com.attendance.tracker.backup.BackupManager.schedule(ctx) }
         val blockers = PermissionsManager.trackingBlockers(ctx)
         if (s.trackingEnabled && blockers.isEmpty()) {
-            runCatching { GeofenceManager.register(ctx) }
-            runCatching { TrackingService.start(ctx) }
+            com.attendance.tracker.runLogged("GeofenceManager.register") { GeofenceManager.register(ctx) }
+            com.attendance.tracker.runLogged("TrackingService.start") { TrackingService.start(ctx) }
         }
         val ok = !s.trackingEnabled || blockers.isEmpty()
         val notes = com.attendance.tracker.update.UpdateManager.notesFor(ctx, BuildConfig.VERSION_CODE)

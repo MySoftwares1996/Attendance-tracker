@@ -66,7 +66,8 @@ fun PunchSheet(e: AttendanceEvent, onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(onClick = {
-                Undoable.removePunch(e, reason)
+                AttendanceController.removePunch(e, reason)
+                Toast.makeText(ctx, "Punch removed", Toast.LENGTH_SHORT).show()
                 removeOpen = false; onDismiss()
             }) { Text("Remove", color = c.danger) }
         },
@@ -79,9 +80,15 @@ fun PunchSheet(e: AttendanceEvent, onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("${if (isIn) "IN" else "OUT"} · ${AttendanceController.clock(e.timeMs)}", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary)
             val manual = e.detail.startsWith(AttendanceController.MANUAL_PREFIX)
-            val info = remember(e.id, e.detail) { com.attendance.tracker.core.PunchMethod.of(e.detail, e.accuracyM) }
-            MethodRow(info, verified = e.detail.contains(com.attendance.tracker.security.TrustChecks.VERIFIED))
-            Text(methodExplain(info), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+            val gate = Regex("via (.+?)( \\(|$| ·)").find(e.detail)?.groupValues?.get(1)
+            val facts = buildList {
+                if (manual) add("Added by hand") else add(gate ?: "Office boundary")
+                e.accuracyM?.let { add("±${it.toInt()} m") }
+                if (e.detail.contains(com.attendance.tracker.security.TrustChecks.VERIFIED)) add("✓ Verified")
+                if (e.detail.contains("Edited from")) add("time edited")
+                if (e.detail.contains("approximate")) add("time approximate")
+            }
+            Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
 
             if (trail != null && office != null && trail.points.isNotEmpty()) {
                 TrailMap(trail, office)

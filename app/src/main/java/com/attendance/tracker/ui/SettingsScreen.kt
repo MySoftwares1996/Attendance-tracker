@@ -1,5 +1,8 @@
 package com.attendance.tracker.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import android.app.TimePickerDialog
 import android.content.Context
 import android.widget.Toast
@@ -30,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.shadow
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -124,10 +128,14 @@ fun SettingsScreen() {
 
     // First run (no office yet) → guided wizard. Afterwards → simple summary.
     var wizardStep by rememberSaveable { mutableIntStateOf(if (settings.office == null) 0 else -1) }
-    var page by rememberSaveable { mutableStateOf(Page.SUMMARY) }
+    // Kept outside the screen: leaving the tab (or tapping Settings again) returns to the Settings home.
+    var page by UiChrome::settingsPage
     // Where Back goes: the category you opened a page from (or the Settings home).
     var cameFrom by rememberSaveable { mutableStateOf(Page.SUMMARY) }
-    fun go(target: Page) { cameFrom = if (target == Page.SUMMARY) Page.SUMMARY else page; page = target }
+    // The home list keeps its place when you come back; a page you open starts at its top.
+    val homeScroll = rememberTabScroll(2)
+    val pageScroll = remember { mutableMapOf<Page, androidx.compose.foundation.ScrollState>() }
+    fun go(target: Page) { pageScroll.remove(target); cameFrom = if (target == Page.SUMMARY) Page.SUMMARY else page; page = target }
     fun goBack() { page = cameFrom; cameFrom = Page.SUMMARY }
     var capture by remember { mutableStateOf<CaptureUi?>(null) }
 
@@ -146,7 +154,11 @@ fun SettingsScreen() {
 
     val inWizard = wizardStep >= 0
     val shown = if (inWizard) WIZARD[wizardStep] else page
-    BackHandler(enabled = (inWizard && wizardStep > 0) || (!inWizard && page != Page.SUMMARY)) {
+    val inner = inWizard || page != Page.SUMMARY
+    // While being swiped in, the page is already built: it may only take over once it is the tab on screen.
+    val active = UiChrome.activeTab == 2
+    androidx.compose.runtime.DisposableEffect(inner, active) { UiChrome.lockSwipe(2, inner && active); onDispose { UiChrome.lockSwipe(2, false) } }
+    BackHandler(enabled = active && ((inWizard && wizardStep > 0) || (!inWizard && page != Page.SUMMARY))) {
         if (inWizard) { wizardStep-- } else { goBack() }
     }
 
@@ -178,22 +190,27 @@ fun SettingsScreen() {
     LaunchedEffect(UiChrome.setupPage) {
         if (UiChrome.setupPage == "pay") { UiChrome.setupPage = null; UiChrome.requestTab = 4 }
         val target = when (UiChrome.setupPage) {
-            "check" -> Page.CHECK; "home" -> Page.HOME; "holidays" -> Page.HOLIDAYS; else -> null
+            "check" -> Page.CHECK; "backup" -> Page.BACKUP; "home" -> Page.HOME; "holidays" -> Page.HOLIDAYS; else -> null
         }
         if (target != null) { wizardStep = -1; page = target; UiChrome.setupPage = null }
     }
 
     // Map pages are full screen: hide the bottom tabs and draw under the status bar.
     val fullScreen = shown == Page.OFFICE || shown == Page.GATES
-    LaunchedEffect(fullScreen) { UiChrome.fullScreen = fullScreen }
+    LaunchedEffect(fullScreen, active) { UiChrome.fullScreen = fullScreen && active }
     DisposableEffect(Unit) { onDispose { UiChrome.fullScreen = false } }
 
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = shown,
             transitionSpec = {
-                (fadeIn(tween(260)) + slideInHorizontally(tween(260)) { it / 10 }) togetherWith
-                    (fadeOut(tween(160)) + slideOutHorizontally(tween(160)) { -it / 10 })
+                // Deeper pages come from the right, going back returns from the left.
+                fun depth(x: Page) = if (inWizard) WIZARD.indexOf(x) else when {
+                    x == Page.SUMMARY -> 0; x.name.startsWith("CAT_") -> 1; else -> 2
+                }
+                val dir = if (depth(targetState) >= depth(initialState)) 1 else -1
+                (fadeIn(tween(240, delayMillis = 50, easing = Motion.ease)) + slideInHorizontally(tween(340, easing = Motion.ease)) { dir * it / 8 }) togetherWith
+                    (fadeOut(tween(110)) + slideOutHorizontally(tween(340, easing = Motion.ease)) { -dir * it / 12 })
             },
             label = "setupPage",
         ) { p ->
@@ -207,7 +224,7 @@ fun SettingsScreen() {
                 return@AnimatedContent
             }
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+                Modifier.fillMaxSize().verticalScroll(if (p == Page.SUMMARY) homeScroll else pageScroll.getOrPut(p) { androidx.compose.foundation.ScrollState(0) }).padding(horizontal = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Spacer(Modifier.height(16.dp))
@@ -311,12 +328,11 @@ internal fun WizardHeader(step: Int, total: Int) {
 internal fun BackRow(onBack: () -> Unit) {
     val c = Soft.colors
     Row(
-        Modifier.clip(Soft.pillShape).pressScale(onBack).padding(vertical = 8.dp, horizontal = 4.dp),
+        Modifier.clip(Soft.pillShape).pressScale(onBack).defaultMinSize(minHeight = Soft.minTouch).padding(end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.ArrowBack), null, tint = c.accent, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Back", style = MaterialTheme.typography.labelLarge, color = c.accent)
+        Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowLeft), null, tint = c.accent, modifier = Modifier.size(32.dp))
+        Text("Settings", style = MaterialTheme.typography.bodyLarge, color = c.accent)
     }
 }
 
@@ -324,16 +340,16 @@ internal fun BackRow(onBack: () -> Unit) {
 internal fun StepTitle(title: String, subtitle: String) {
     val c = Soft.colors
     Column(Modifier.padding(start = 4.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineMedium, color = c.textPrimary)
-        Spacer(Modifier.height(4.dp))
-        Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = c.textSecondary)
+        Text(title, style = MaterialTheme.typography.displaySmall.copy(fontSize = 32.sp), color = c.textPrimary)
+        Spacer(Modifier.height(2.dp))
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
     }
 }
 
 // ───────────────────────────── summary ─────────────────────────────
 
 @Composable
-internal fun Divider() = Box(Modifier.padding(start = 66.dp).fillMaxWidth().height(1.dp).background(Soft.colors.hairline))
+internal fun Divider() = Box(Modifier.padding(start = 66.dp).fillMaxWidth().height(0.5.dp).background(Soft.colors.hairline))
 
 internal fun sizeLabel(r: Double) = when {
     r <= 60 -> "Small (${r.toInt()} m)"
@@ -463,36 +479,37 @@ internal fun MapScaffold(
         ) {
             if (showBack) {
                 Box(
-                    Modifier.size(46.dp).shadow(10.dp, CircleShape).clip(CircleShape).background(c.card).pressScale(onBack),
+                    Modifier.size(44.dp).shadow(8.dp, CircleShape, ambientColor = c.shadow, spotColor = c.shadow).clip(CircleShape).background(c.card).pressScale(onBack),
                     contentAlignment = Alignment.Center,
-                ) { Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.ArrowBack), "Back", tint = c.textPrimary) }
+                ) { Icon(rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowLeft), "Back", tint = c.accent, modifier = Modifier.size(30.dp)) }
                 Spacer(Modifier.width(10.dp))
             }
             Column(
-                Modifier.shadow(10.dp, Soft.pillShape).clip(Soft.pillShape).background(c.card)
-                    .padding(horizontal = 18.dp, vertical = 8.dp)
+                Modifier.shadow(8.dp, Soft.pillShape, ambientColor = c.shadow, spotColor = c.shadow).clip(Soft.pillShape).background(c.card)
+                    .padding(horizontal = 18.dp, vertical = 7.dp)
             ) {
-                if (stepLabel != null) Text(stepLabel, style = MaterialTheme.typography.labelSmall, color = c.accent)
-                Text(title, style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+                if (stepLabel != null) Text(stepLabel, style = MaterialTheme.typography.labelSmall, color = c.textSecondary)
+                Text(title, style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
             }
         }
         if (onPasteLink != null) {
             Row(
                 Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 12.dp, top = 72.dp)
-                    .shadow(10.dp, Soft.pillShape).clip(Soft.pillShape).background(c.accent)
+                    .shadow(8.dp, Soft.pillShape, ambientColor = c.shadow, spotColor = c.shadow).clip(Soft.pillShape).background(c.card)
                     .pressScale(onPasteLink).padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("\uD83D\uDD17  Paste Google Maps link", style = MaterialTheme.typography.labelLarge, color = c.onAccent)
+                Text("\uD83D\uDD17  Paste Google Maps link", style = MaterialTheme.typography.labelLarge, color = c.accent)
             }
         }
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .navigationBarsPadding().imePadding().padding(12.dp)
-                .shadow(24.dp, Soft.cardShape, ambientColor = c.shadow, spotColor = c.shadow)
-                .clip(Soft.cardShape).background(c.card).padding(16.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding()
+                .shadow(24.dp, RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), ambientColor = c.shadow, spotColor = c.shadow)
+                .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(c.card)
+                .navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).width(38.dp).height(5.dp).clip(CircleShape).background(c.hairline))
             panel()
             SoftButton(
                 primaryLabel, onPrimary, enabled = primaryEnabled,
@@ -506,8 +523,8 @@ internal fun MapScaffold(
 internal fun ModeButton(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = Soft.colors
     val bg = animatedColor(if (selected) c.accent else c.cardMuted, "modeBg")
-    val fg = animatedColor(if (selected) c.onAccent else c.textPrimary, "modeFg")
-    Box(modifier.height(46.dp).clip(Soft.pillShape).background(bg).pressScale(onClick), contentAlignment = Alignment.Center) {
+    val fg = animatedColor(if (selected) Color.White else c.textPrimary, "modeFg")
+    Box(modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(bg).pressScale(onClick), contentAlignment = Alignment.Center) {
         Text(label, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
@@ -658,7 +675,7 @@ internal fun GatesStep(
                                     Modifier.weight(1f).height(46.dp).clip(Soft.pillShape).background(if (sel) c.accent else c.cardMuted)
                                         .pressScale { saveName(n) },
                                     contentAlignment = Alignment.Center,
-                                ) { Text(n, color = if (sel) c.onAccent else c.textPrimary, style = MaterialTheme.typography.labelLarge) }
+                                ) { Text(n, color = if (sel) Color.White else c.textPrimary, style = MaterialTheme.typography.labelLarge) }
                             }
                             if (row.size == 1) Spacer(Modifier.weight(1f))
                         }
@@ -686,20 +703,25 @@ internal fun RoundIcon(icon: Painter, desc: String, onClick: () -> Unit) {
 
 // ───────────────────────────── small controls ─────────────────────────────
 
-/** Row of big tappable choices; the selected one is filled. */
+/** One segmented control: a soft grey track with a white raised thumb under the selected choice. */
 @Composable
 internal fun <T> Choices(options: List<Pair<String, T>>, selected: T, onSelect: (T) -> Unit) {
     val c = Soft.colors
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val dark = c.card.luminance() < 0.5f
+    val tall = options.any { it.first.contains('\n') }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.cardMuted).padding(3.dp)
+        .slidingThumb(options.size, options.indexOfFirst { it.second == selected }, 13.dp, if (dark) Color(0xFF636366) else Color.White)) {
         options.forEach { (label, value) ->
             val sel = value == selected
-            val bg = animatedColor(if (sel) c.accent else c.cardMuted, "choiceBg")
-            val fg = animatedColor(if (sel) c.onAccent else c.textPrimary, "choiceFg")
             Box(
-                Modifier.weight(1f).height(if (label.contains('\n')) 64.dp else 48.dp).clip(Soft.tileShape).background(bg)
+                Modifier.weight(1f).height(if (tall) 60.dp else 42.dp)
                     .pressScale { onSelect(value) },
                 contentAlignment = Alignment.Center,
-            ) { Text(label, color = fg, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
+            ) {
+                Text(label, color = c.textPrimary, style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (sel) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium,
+                    textAlign = TextAlign.Center, maxLines = 2)
+            }
         }
     }
 }
@@ -714,7 +736,7 @@ internal fun fmt12(min: Int): String {
 internal fun DayDot(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = Soft.colors
     val bg = animatedColor(if (selected) c.accent else c.cardMuted, "dayBg")
-    val fg = animatedColor(if (selected) c.onAccent else c.textSecondary, "dayFg")
+    val fg = animatedColor(if (selected) Color.White else c.textSecondary, "dayFg")
     Box(modifier.aspectRatio(1f).clip(CircleShape).background(bg).pressScale(onClick), contentAlignment = Alignment.Center) {
         Text(label, color = fg, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
     }

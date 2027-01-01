@@ -27,8 +27,8 @@ fun statusGradient(s: WorkStatus): Pair<Color, Color> = when (s) {
     WorkStatus.OUTSIDE_WORKING_HOURS -> Color(0xFF8E9BFF) to Color(0xFF5B6CFF)
     WorkStatus.UNKNOWN -> Color(0xFFB4A5FF) to Color(0xFF7C66F0)
     WorkStatus.NOT_STARTED -> Color(0xFF7FC8F8) to Color(0xFF3D9BE0)
-    WorkStatus.OVERTIME -> Color(0xFF9F8CFF) to Color(0xFF6A4FE8)
+    WorkStatus.OVERTIME -> Color(0xFF9F8CFF) to Hue.Duty
     WorkStatus.DAY_COMPLETE -> Color(0xFF6FD6C8) to Color(0xFF26A69A)
-    WorkStatus.DAY_OFF -> Color(0xFFC3A6F5) to Color(0xFF8E63E0)
+    WorkStatus.DAY_OFF -> Color(0xFFC3A6F5) to Hue.Leave
     WorkStatus.ON_DUTY -> Color(0xFF9F8CFF) to Color(0xFF5B45D6)
 }

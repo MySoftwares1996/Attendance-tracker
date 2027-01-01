@@ -130,10 +130,10 @@ internal fun ResetStep(onWholeReset: () -> Unit) {
 
     StepTitle("Reset", "Remove test records, or start the app over.")
 
+    SettingsSection("Clear attendance records")
     SoftCard {
-        CardHeader(rememberVectorPainter(Icons.Filled.Delete), "Clear attendance records", "Keeps your office, gates and hours",
-            c.warning, c.warningSoft)
-        Spacer(Modifier.height(14.dp))
+        Text("Keeps your office, gates and hours", style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+        Spacer(Modifier.height(12.dp))
         Choices(listOf("All" to 0, "Before today" to 1, "Dates" to 2), mode) { mode = it }
         if (mode == 2) {
             Spacer(Modifier.height(10.dp))
@@ -166,8 +166,10 @@ internal fun ResetStep(onWholeReset: () -> Unit) {
             colors = c.warning.copy(alpha = 0.85f) to c.warning, icon = rememberVectorPainter(Icons.Filled.Delete))
     }
 
+    SettingsSection("Reset the whole app")
     SoftCard {
-        CardHeader(rememberVectorPainter(Icons.Filled.Delete), "Reset the whole app", "Records and setup", c.danger, c.dangerSoft)
+        Text("Records and setup", style = MaterialTheme.typography.bodySmall, color = Soft.colors.textSecondary)
+        Spacer(Modifier.height(8.dp))
         Spacer(Modifier.height(10.dp))
         Text("Deletes all ${allStats.first} punches and your office map, gates and hours. Tracking stops and setup starts again from step 1. App permissions stay.",
             style = MaterialTheme.typography.bodyMedium, color = c.textSecondary)
@@ -299,7 +301,9 @@ internal fun HealthStep(open: (Page) -> Unit) {
         }
     }
     r?.let { rep ->
-        SoftCard(padding = 12.dp) {
+        SettingsSection("Checks")
+        SoftCard(padding = 4.dp) {
+            var firstRow = true
             rep.checks.sortedBy { it.level.ordinal.let { o -> listOf(3, 1, 0, 2)[o] } }.forEach { ch ->
                 val (sym, col) = when (ch.level) {
                     com.attendance.tracker.health.Level.OK -> "\u2713" to c.success
@@ -307,9 +311,11 @@ internal fun HealthStep(open: (Page) -> Unit) {
                     com.attendance.tracker.health.Level.FAIL -> "\u2715" to c.danger
                     com.attendance.tracker.health.Level.TIP -> "i" to c.accent
                 }
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(26.dp).clip(CircleShape).background(col), contentAlignment = Alignment.Center) {
-                        Text(sym, color = c.onAccent, style = MaterialTheme.typography.labelLarge)
+                if (!firstRow) RowLine()
+                firstRow = false
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(col), contentAlignment = Alignment.Center) {
+                        Text(sym, color = Color.White, style = MaterialTheme.typography.labelLarge)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -327,11 +333,12 @@ internal fun HealthStep(open: (Page) -> Unit) {
                                 AttendanceController.settings.liveUpdates = v
                                 TrackingService.refreshNotification(ctx); tick++
                             }
-                        }, colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = c.success))
+                        }, colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Color(0xFF34C759), checkedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent,
+                            uncheckedTrackColor = c.cardMuted, uncheckedThumbColor = Color.White))
                     } else if (f != null && ch.level != com.attendance.tracker.health.Level.OK) {
                         Spacer(Modifier.width(8.dp))
-                        Text(if (f == com.attendance.tracker.health.Fix.ACK_GAPS) "Got it" else "Fix", Modifier.clip(Soft.pillShape).background(col).pressScale { fix(f) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                            color = c.onAccent, style = MaterialTheme.typography.labelMedium)
+                        Text(if (f == com.attendance.tracker.health.Fix.ACK_GAPS) "Got it" else "Fix", Modifier.clip(Soft.pillShape).background(col.copy(alpha = 0.15f)).pressScale { fix(f) }.padding(horizontal = 14.dp, vertical = 7.dp),
+                            color = col, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -354,6 +361,10 @@ internal fun BackupStep() {
     var uri by remember { mutableStateOf(bm.backupUri(ctx)) }
     var last by remember { mutableStateOf(bm.lastBackupMs(ctx)) }
     var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var hasPw by remember { mutableStateOf(bm.hasPassword(ctx)) }
+    var pwOpen by remember { mutableStateOf(false) }
+    var newPw by remember { mutableStateOf("") }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val create = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
     ) { u ->
@@ -361,6 +372,8 @@ internal fun BackupStep() {
             val ok = bm.setBackupUri(ctx, u)
             uri = bm.backupUri(ctx); last = bm.lastBackupMs(ctx)
             Toast.makeText(ctx, if (ok) "Backed up" else "Couldn't write the backup there", Toast.LENGTH_LONG).show()
+            // The file holds GPS history and pay details: offer a password right away, once.
+            if (ok && !bm.hasPassword(ctx)) { newPw = ""; pwOpen = true }
         }
     }
     val pick = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -368,8 +381,10 @@ internal fun BackupStep() {
     ) { u -> if (u != null) restoreUri = u }
 
     StepTitle("Backup", "Keep your attendance history, office map and gates safe.")
+    SettingsSection("Backup file on Google Drive")
     SoftCard {
-        CardHeader(painterResource(R.drawable.ic_shield), "Backup file on Google Drive", "Updated a minute after every change", c.success, c.successSoft)
+        Text("Updated a minute after every change", style = MaterialTheme.typography.bodySmall, color = Soft.colors.textSecondary)
+        Spacer(Modifier.height(8.dp))
         Spacer(Modifier.height(12.dp))
         if (uri == null) {
             Text("Tap below, choose Google Drive in the file picker, pick a folder and tap Save.",
@@ -380,16 +395,20 @@ internal fun BackupStep() {
             InfoLine("Last backup", if (last > 0) "${fmtTime(last)} \u00b7 ${java.time.Instant.ofEpochMilli(last).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}" else "\u2014",
                 if (last > 0) c.success else c.warning)
             Spacer(Modifier.height(10.dp))
-            SoftButton("Back up now", {
-                val ok = bm.backupNow(ctx); last = bm.lastBackupMs(ctx)
-                Toast.makeText(ctx, if (ok) "Backed up" else "Backup failed \u2014 choose the location again", Toast.LENGTH_LONG).show()
+            var backing by remember { mutableStateOf(false) }
+            SoftButton(if (backing) "Backing up\u2026" else "Back up now", {
+                if (!backing) {
+                    backing = true
+                    scope.launch {
+                        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { bm.backupNow(ctx) }.getOrDefault(false) }
+                        last = bm.lastBackupMs(ctx); backing = false
+                        Toast.makeText(ctx, if (ok) "Backed up" else "Backup failed \u2014 choose the location again", Toast.LENGTH_LONG).show()
+                    }
+                }
             }, colors = c.success.copy(alpha = 0.85f) to c.success)
             Spacer(Modifier.height(8.dp))
             SoftGhostButton("Change location", { create.launch("attendance-backup.json") })
             Spacer(Modifier.height(8.dp))
-            var hasPw by remember { mutableStateOf(bm.hasPassword(ctx)) }
-            var pwOpen by remember { mutableStateOf(false) }
-            var newPw by remember { mutableStateOf("") }
             InfoLine("Password protection", if (hasPw) "On" else "Off", if (hasPw) c.success else c.warning)
             Text("The file holds your location history and pay details. A password locks it before it leaves the phone. Keep the password safe: without it the file can't be restored.",
                 style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
@@ -401,10 +420,14 @@ internal fun BackupStep() {
             }) else SoftGhostButton("Set a backup password", { newPw = ""; pwOpen = true })
             if (pwOpen) AlertDialog(
                 onDismissRequest = { pwOpen = false },
-                title = { Text("Backup password") },
+                title = { Text("Protect your backup?") },
                 text = {
-                    OutlinedTextField(newPw, { newPw = it }, singleLine = true, label = { Text("Password (6+ characters)") },
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("The file holds your location history and pay details. A password locks it before it leaves the phone. Keep it safe: without it the file can't be restored.",
+                            style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
+                        OutlinedTextField(newPw, { newPw = it }, singleLine = true, label = { Text("Password (6+ characters)") },
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    }
                 },
                 confirmButton = {
                     TextButton(enabled = newPw.length >= 6, onClick = {
@@ -413,15 +436,15 @@ internal fun BackupStep() {
                         Toast.makeText(ctx, if (ok) "Backup now locked with your password" else "Password set \u2014 the next backup will use it", Toast.LENGTH_LONG).show()
                     }) { Text("Save") }
                 },
-                dismissButton = { TextButton(onClick = { pwOpen = false }) { Text("Cancel") } },
+                dismissButton = { TextButton(onClick = { pwOpen = false; Toast.makeText(ctx, "Backup is saved without a password. Set one any time below.", Toast.LENGTH_LONG).show() }) { Text("Not now") } },
                 shape = RoundedCornerShape(28.dp), containerColor = c.card,
             )
         }
     }
     var copies by remember { mutableStateOf(bm.localCopies(ctx)) }
     var restoreFile by remember { mutableStateOf<java.io.File?>(null) }
+    SettingsSection("Restore")
     SoftCard {
-        CardHeader(painterResource(R.drawable.ic_system_update), "Restore")
         Spacer(Modifier.height(10.dp))
         Text("Pick your backup file (e.g. from Google Drive). It's fully checked first; nothing changes unless it's complete, " +
             "and a copy of the current data is saved on the phone so you can undo.",
@@ -454,8 +477,10 @@ internal fun BackupStep() {
             SoftGhostButton("Undo last restore", { restoreFile = f })
         }
     }
+    SettingsSection("On-phone copies")
     SoftCard {
-        CardHeader(painterResource(R.drawable.ic_shield), "On-phone copies", "Daily, and before every restore or reset", c.success, c.successSoft)
+        Text("Daily, and before every restore or reset", style = MaterialTheme.typography.bodySmall, color = Soft.colors.textSecondary)
+        Spacer(Modifier.height(8.dp))
         Spacer(Modifier.height(6.dp))
         if (copies.isEmpty()) Text("The first copy is made automatically within a minute of any change.",
             style = MaterialTheme.typography.bodySmall, color = c.textSecondary)

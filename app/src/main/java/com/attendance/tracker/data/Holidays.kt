@@ -24,7 +24,6 @@ object Holidays {
         if (s.holNewYear && md == MonthDay.of(1, 1)) return "New Year"
         if (s.holMayDay && md == MonthDay.of(5, 1)) return "May Day"
         if (s.holChristmas && md == MonthDay.of(12, 25)) return "Christmas"
-        if (s.holRegional) com.attendance.tracker.core.RegionalHolidays.name(date)?.let { return it }
         return null
     }
 

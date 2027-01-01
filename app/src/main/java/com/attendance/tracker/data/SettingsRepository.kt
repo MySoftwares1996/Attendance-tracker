@@ -157,6 +157,9 @@ class SettingsRepository(context: Context) {
     var remindHoursDone: Boolean get() = flag("remindDone"); set(v) = setFlag("remindDone", v)
     var remindLunchOver: Boolean get() = flag("remindLunch"); set(v) = setFlag("remindLunch", v)
 
+    /** True when [key] was already used by [firstTime] (does not mark it). */
+    fun seen(key: String): Boolean = prefs.getBoolean("once_$key", false)
+
     /** Returns true the first time [key] is seen (used for once-a-day reminders). */
     fun firstTime(key: String): Boolean {
         if (prefs.getBoolean("once_$key", false)) return false
@@ -203,6 +206,11 @@ class SettingsRepository(context: Context) {
     var themeMode: Int
         get() = prefs.getInt("themeMode", 0)
         set(v) { prefs.edit().putInt("themeMode", v).apply(); com.attendance.tracker.ui.ThemeMode.mode = v }
+
+    /** Accent colour: 0 Indigo (classic), 1 Ocean, 2 Violet, 3 Rose. */
+    var accentStyle: Int
+        get() = prefs.getInt("accentStyle", 1)
+        set(v) { prefs.edit().putInt("accentStyle", v).apply(); com.attendance.tracker.ui.ThemeMode.accent = v }
 
     /** Leave allowed per year, by type code (CL, SL, EL). */
     var leaveQuota: Map<String, Double>
@@ -296,7 +304,6 @@ class SettingsRepository(context: Context) {
     /** Fixed national holidays (26 Jan, 15 Aug, 2 Oct). */
     var holNational: Boolean get() = flag("holNational"); set(v) = setFlag("holNational", v)
     var holNewYear: Boolean get() = flag("holNewYear", false); set(v) = setFlag("holNewYear", v)
-    var holRegional: Boolean get() = flag("holRegional", false); set(v) = setFlag("holRegional", v)
     var holMayDay: Boolean get() = flag("holMayDay", false); set(v) = setFlag("holMayDay", v)
     var holChristmas: Boolean get() = flag("holChristmas", false); set(v) = setFlag("holChristmas", v)
     /** Company / festival holidays added by the user: yyyy-MM-dd → name. */

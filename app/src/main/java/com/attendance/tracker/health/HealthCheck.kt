@@ -29,7 +29,11 @@ data class HealthReport(val score: Int, val checks: List<Check>) {
 /** Checks everything automatic punching depends on, and scores it out of 100. */
 object HealthCheck {
 
-    suspend fun run(ctx: Context): HealthReport {
+    /** Runs away from the screen's thread: it reads the database and package details. */
+    suspend fun run(ctx: Context): HealthReport =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { check(ctx) }
+
+    private suspend fun check(ctx: Context): HealthReport {
         val p = PermissionsManager.status(ctx)
         val s = AttendanceController.settings
         val office = s.settings.value.office
@@ -177,6 +181,9 @@ object HealthCheck {
             sb.appendLine("${Instant.ofEpochMilli(it.timeMs).atZone(zone).toLocalDateTime()}  ${it.type}  ${it.detail}" +
                 (it.accuracyM?.let { a -> "  ±${a.toInt()}m" } ?: ""))
         }
+        val errs = com.attendance.tracker.ErrorLog.lines(ctx)
+        sb.appendLine().appendLine("Recent errors (${errs.size}):")
+        if (errs.isEmpty()) sb.appendLine("none") else errs.forEach { sb.appendLine(it) }
         val f = File(File(ctx.cacheDir, "reports").apply { mkdirs() }, "attendance-diagnostics.txt")
         f.writeText(sb.toString())
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)

@@ -18,7 +18,8 @@ import javax.crypto.spec.SecretKeySpec
 object BackupCrypto {
     const val NEEDS_PASSWORD = "This backup is password-protected. Enter its password."
     const val WRONG_PASSWORD = "Wrong password (or the file was changed). Nothing was changed."
-    private const val ITERATIONS = 120_000
+    /** New files use this; each file records its own count, so older backups (120,000) still open. */
+    private const val ITERATIONS = 600_000
     private const val KDF = "PBKDF2WithHmacSHA256"
 
     fun isEncrypted(text: String): Boolean =
