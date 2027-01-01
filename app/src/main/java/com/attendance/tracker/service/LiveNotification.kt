@@ -111,9 +111,12 @@ object LiveNotification {
                 text = "Logout = arrival + ${short(target)} net + ${sched.maxLunchMinutes}m lunch"
             }
             WorkStatus.DAY_COMPLETE -> {
-                title = "Day complete · net ${short(net)}"
+                // No figures in the title: some phones cut it off and show the "14m" of "9h 14m" on its own,
+                // which looks like time still left.
+                title = "Day complete"
                 chip = "Done"
-                text = "Have a good evening"
+                text = if (net >= target) "Required hours done · Have a good evening"
+                    else "${short(target - net)} short of your required hours"
                 progress = 100
             }
             WorkStatus.DAY_OFF -> { title = plan?.dayOff ?: "Day off"; text = "Enjoy your day"; progress = null; chip = "Off" }
